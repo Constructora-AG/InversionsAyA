@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+/* Identidad "libro contable": papel, tinta, verde bancario. */
+@theme {
+  --color-papel: #f5f1e8;
+  --color-papel-2: #ece6d8;
+  --color-hoja: #fbf9f4;
+  --color-tinta: #1c1a17;
+  --color-tinta-2: #4a463e;
+  --color-tinta-3: #7a7466;
+  --color-filete: #d9d1c0;
+  --color-verde: #1e5a45;
+  --color-verde-2: #2c7a5e;
+  --color-verde-claro: #dcebe3;
+  --color-ocre: #9a6b12;
+  --color-ocre-claro: #f3e6c8;
+  --color-terracota: #a8461f;
+  --color-terracota-claro: #f4ddd2;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--color-papel);
+    color: var(--color-tinta);
+  }
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-verde-claro);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-verde);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Etiqueta de sección estilo libro mayor */
+  .rotulo {
+    font-size: 0.6875rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-tinta-3);
+    font-weight: 600;
+  }
+  /* En formularios, el rótulo siempre va encima del campo */
+  label > .rotulo {
+    display: block;
+  }
+  .cifra {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-optical-sizing: auto;
+  }
+  .tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  .tabla thead th {
+    text-align: left;
+    font-size: 0.6875rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-tinta-3);
+    font-weight: 600;
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1.5px solid var(--color-tinta);
+    white-space: nowrap;
+  }
+  .tabla tbody td {
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--color-filete);
+    vertical-align: top;
+  }
+  .tabla tbody tr:hover td {
+    background: color-mix(in oklab, var(--color-papel-2) 55%, transparent);
+  }
+  .tabla .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .campo {
+    width: 100%;
+    background: var(--color-hoja);
+    border: 1px solid var(--color-filete);
+    border-bottom-width: 1.5px;
+    border-bottom-color: var(--color-tinta-3);
+    padding: 0.55rem 0.7rem;
+    font-size: 0.9375rem;
+    border-radius: 2px;
+    transition: border-color 120ms;
+  }
+  .campo:focus {
+    outline: none;
+    border-bottom-color: var(--color-verde);
+    box-shadow: 0 1.5px 0 0 var(--color-verde);
+  }
+  .boton {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1.1rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    background: var(--color-verde);
+    color: var(--color-hoja);
+    border-radius: 2px;
+    transition: background 120ms;
+  }
+  .boton:hover {
+    background: var(--color-verde-2);
+  }
+  .boton:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .boton-sec {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    border: 1.5px solid var(--color-tinta);
+    border-radius: 2px;
+    color: var(--color-tinta);
+  }
+  .boton-sec:hover {
+    background: var(--color-papel-2);
+  }
+  .enlace {
+    color: var(--color-verde);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+}

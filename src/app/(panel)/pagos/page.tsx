@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { exigirUsuario } from "@/lib/auth/usuario";
+import { db } from "@/lib/db";
+import { cop, fecha, hoyBogota } from "@/lib/formato";
+import { Encabezado, Paginacion, Vacio } from "@/components/ui";
+
+export const metadata: Metadata = { title: "Pagos" };
+const POR_PAGINA = 100;
+
+interface Pago {
+  id: number; credito: number; periodo: number; fecha: string; amortizacion_cuota: number; intereses: number;
+  capital: number; seguro: number; saldo: number; cliente: string; tipo_cliente: string; id_cliente: string; pagaduria: string;
+}
+
+export default async function Pagos({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; q?: string; pagina?: string }> }) {
+  await exigirUsuario("pago_ver");
+  const sp = await searchParams;
+  const hoy = hoyBogota();
+  const inicioMes = hoy.slice(0, 8) + "01";
+  const esFecha = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const desde = esFecha(sp.desde) ? sp.desde! : inicioMes;
+  const hasta = esFecha(sp.hasta) ? sp.hasta! : hoy;
+  const q = (sp.q ?? "").trim();
+  const pagina = Math.max(1, Number(sp.pagina) || 1);
+
+  let consulta = db()
+    .from("v_pagos")
+    .select("id,credito,periodo,fecha,amortizacion_cuota,intereses,capital,seguro,saldo,cliente,tipo_cliente,id_cliente,pagaduria", { count: "exact" })
+    .gt("periodo", 0)
+    .gte("fecha", desde)
+    .lte("fecha", hasta);
+  if (q) {
+    const l = q.replace(/[,()*]/g, " ");
+    const f = [`cliente.ilike.*${l}*`, `id_cliente.ilike.*${l}*`, `pagaduria.ilike.*${l}*`];
+    if (/^\d+$/.test(l)) f.push(`credito.eq.${l}`);
+    consulta = consulta.or(f.join(","));
+  }
+  const { data, count, error } = await consulta
+    .order("fecha", { ascending: false })
+    .order("id", { ascending: false })
+    .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
+  if (error) throw new Error(error.message);
+  const filas = (data ?? []) as Pago[];
+
+  // Totales del período completo (no solo de la página)
+  const { data: tot } = await db()
+    .from("v_pagos")
+    .select("amortizacion_cuota,intereses,capital,seguro")
+    .gt("periodo", 0)
+    .gte("fecha", desde)
+    .lte("fecha", hasta)
+    .limit(10000);
+  const suma = (k: "amortizacion_cuota" | "intereses" | "capital" | "seguro") => (tot ?? []).reduce((a, r) => a + Number(r[k]), 0);
+
+  return (
+    <>
+      <Encabezado rotulo="Cartera" titulo="Pagos">
+        Recaudo registrado por fecha de pago. Por defecto, el mes en curso.
+      </Encabezado>
+
+      <form className="mb-8 flex flex-wrap items-end gap-3" role="search">
+        <label>
+          <span className="rotulo">Desde</span>
+          <input type="date" name="desde" defaultValue={desde} className="campo mt-1" />
+        </label>
+        <label>
+          <span className="rotulo">Hasta</span>
+          <input type="date" name="hasta" defaultValue={hasta} className="campo mt-1" />
+        </label>
+        <label className="min-w-56 flex-1">
+          <span className="rotulo">Cliente, cédula o crédito</span>
+          <input name="q" defaultValue={q} className="campo mt-1" />
+        </label>
+        <button className="boton-sec">Filtrar</button>
+      </form>
+
+      {!q && (
+        <dl className="mb-8 grid grid-cols-2 gap-6 border-y-[1.5px] border-tinta py-4 sm:grid-cols-4">
+          <div><dt className="rotulo">Recaudado</dt><dd className="cifra mt-1 text-2xl text-verde">{cop(suma("amortizacion_cuota"))}</dd></div>
+          <div><dt className="rotulo">Intereses</dt><dd className="cifra mt-1 text-2xl">{cop(suma("intereses"))}</dd></div>
+          <div><dt className="rotulo">Capital</dt><dd className="cifra mt-1 text-2xl">{cop(suma("capital"))}</dd></div>
+          <div><dt className="rotulo">Seguro</dt><dd className="cifra mt-1 text-2xl">{cop(suma("seguro"))}</dd></div>
+        </dl>
+      )}
+
+      {filas.length === 0 ? (
+        <Vacio>No hay pagos en ese rango.</Vacio>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Crédito</th>
+                <th>Cliente</th>
+                <th className="num">Cuota</th>
+                <th className="num">Valor</th>
+                <th className="num">Intereses</th>
+                <th className="num">Capital</th>
+                <th className="num">Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((p) => (
+                <tr key={p.id}>
+                  <td className="whitespace-nowrap">{fecha(p.fecha)}</td>
+                  <td><Link className="enlace font-mono text-xs" href={`/creditos/${p.credito}`}>#{p.credito}</Link></td>
+                  <td>
+                    {p.cliente}
+                    <span className="block text-xs text-tinta-3">{p.tipo_cliente} {p.id_cliente} · {p.pagaduria}</span>
+                  </td>
+                  <td className="num text-xs">{p.periodo}</td>
+                  <td className="num font-semibold">{cop(p.amortizacion_cuota)}</td>
+                  <td className="num">{cop(p.intereses)}</td>
+                  <td className="num">{cop(p.capital)}</td>
+                  <td className="num">{cop(p.saldo)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Paginacion pagina={pagina} total={count ?? 0} porPagina={POR_PAGINA} base={new URLSearchParams({ desde, hasta, ...(q && { q }) })} />
+    </>
+  );
+}
