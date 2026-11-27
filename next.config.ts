@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // Librerías de Node que no deben empaquetarse (PDF, Excel, correo).
   serverExternalPackages: ["@react-pdf/renderer", "exceljs", "nodemailer"],
   poweredByHeader: false,
+  // El servidor MCP llama /api/v2/ con barra final y no sigue redirecciones.
+  skipTrailingSlashRedirect: true,
   async headers() {
     return [
       {

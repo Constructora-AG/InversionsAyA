@@ -1,0 +1,334 @@
+/* Sitio público de A&A. Todo va bajo .sitio para no tocar el panel. */
+
+.sitio {
+  --carbon: #24221f;
+  --carbon-2: #3a3733;
+  --humo: #8f8a80;
+  --oro: #d4a53c;
+  --oro-claro: #f4e3b5;
+  --rojo: #b3261e;
+  --rojo-2: #951d17;
+  --papel: #ffffff;
+  --banda: #e6efea;
+  --linea: #dedbd3;
+  --fondo: #f6f6f4;
+
+  font-family: var(--f-cuerpo), system-ui, sans-serif;
+  color: var(--carbon);
+  background: var(--fondo);
+  min-height: 100dvh;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sitio :focus-visible {
+  outline: 3px solid var(--oro);
+  outline-offset: 3px;
+}
+
+.s-display {
+  font-family: var(--f-display), "Arial Narrow", sans-serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.005em;
+  line-height: 0.92;
+  text-transform: uppercase;
+}
+
+.s-impreso {
+  font-family: var(--f-impreso), "Courier New", monospace;
+}
+
+.s-contenedor {
+  width: min(100% - 2.5rem, 76rem);
+  margin-inline: auto;
+}
+
+/* ───────── Encabezado ───────── */
+.s-cabecera {
+  background: var(--carbon);
+  color: #f3efe6;
+  border-bottom: 1px solid #ffffff14;
+}
+.s-cabecera a:hover { color: var(--oro); }
+
+/* ───────── Hero ───────── */
+.s-hero {
+  background:
+    radial-gradient(ellipse 60% 70% at 85% 10%, #d4a53c1f, transparent 70%),
+    var(--carbon);
+  color: #f3efe6;
+  padding-block: clamp(2.5rem, 6vw, 5rem) clamp(3rem, 7vw, 6rem);
+}
+.s-hero h1 {
+  font-size: clamp(3.1rem, 9vw, 7.25rem);
+  font-weight: 800;
+}
+.s-hero h1 em {
+  font-style: normal;
+  color: var(--oro);
+}
+.s-hero .s-bajada {
+  color: #d9d3c7;
+  max-width: 34rem;
+  font-size: clamp(1.05rem, 1.6vw, 1.2rem);
+}
+
+/* ───────── Controles del simulador ───────── */
+.s-control {
+  display: block;
+}
+.s-rotulo {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #bdb6a8;
+  margin-bottom: 0.45rem;
+}
+.s-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  appearance: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%23d4a53c' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 1rem center,
+    #ffffff0d;
+  border: 1.5px solid #ffffff2e;
+  color: #f3efe6;
+  border-radius: 10px;
+  padding: 0.8rem 2.6rem 0.8rem 1rem;
+  font-size: 1rem;
+  font-family: inherit;
+}
+.s-select option { color: var(--carbon); }
+.s-select:hover { border-color: #ffffff55; }
+
+.s-monto {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  border-bottom: 2px solid #ffffff38;
+  padding-bottom: 0.25rem;
+}
+.s-monto:focus-within { border-color: var(--oro); }
+.s-monto span { font-size: clamp(2rem, 4vw, 2.75rem); color: var(--oro); }
+.s-monto input {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #fff;
+  font-size: clamp(2.4rem, 5vw, 3.4rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.s-monto input:focus-visible { outline: none; }
+
+.s-rango {
+  width: 100%;
+  appearance: none;
+  height: 2.25rem;
+  background: transparent;
+  cursor: pointer;
+  --p: 50%;
+}
+.s-rango::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--oro) var(--p), #ffffff26 var(--p));
+}
+.s-rango::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--oro) var(--p), #ffffff26 var(--p));
+}
+.s-rango::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 6px solid var(--oro);
+  box-shadow: 0 2px 10px #0006;
+}
+.s-rango::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  border: 6px solid var(--oro);
+}
+.s-rango:focus-visible { outline: none; }
+.s-rango:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px #d4a53c66; }
+
+.s-plazo-valor {
+  font-size: clamp(2.4rem, 5vw, 3.4rem);
+  font-weight: 700;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────── Volante de pago (firma visual) ───────── */
+.s-volante {
+  position: relative;
+  background: var(--papel);
+  color: var(--carbon);
+  border-radius: 4px 4px 0 0;
+  box-shadow: 0 30px 60px -20px #000c, 0 0 0 1px #00000010;
+  transform: rotate(-1.2deg);
+  /* borde inferior perforado */
+  -webkit-mask: radial-gradient(circle 7px at 50% 100%, #0000 98%, #000) bottom / 20px 100% repeat-x;
+          mask: radial-gradient(circle 7px at 50% 100%, #0000 98%, #000) bottom / 20px 100% repeat-x;
+  padding-bottom: 1.25rem;
+}
+@media (max-width: 1023px) {
+  .s-volante { transform: none; }
+}
+.s-volante-cab {
+  background: var(--banda);
+  border-bottom: 1px dashed #9db8aa;
+  padding: 0.85rem 1.25rem 0.75rem;
+}
+.s-volante .s-fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.42rem 1.25rem;
+  font-size: 0.9rem;
+}
+.s-volante .s-fila:nth-child(even) { background: #f3f7f5; }
+.s-volante .s-fila dt { color: #57534b; text-transform: uppercase; letter-spacing: 0.02em; }
+.s-volante .s-fila dd { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.s-descuento {
+  border-block: 2px solid var(--carbon);
+  margin: 0.75rem 1.25rem;
+  padding: 0.8rem 0;
+}
+.s-descuento .s-cifra {
+  font-size: clamp(2.6rem, 6vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--carbon);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-impresion { animation: s-imprimir 380ms cubic-bezier(.2,.8,.2,1); }
+}
+@keyframes s-imprimir {
+  from { opacity: 0.25; transform: translateY(-3px); filter: blur(1px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.s-sello {
+  position: absolute;
+  top: 3.6rem;
+  right: 1rem;
+  transform: rotate(-9deg);
+  border: 2px solid var(--rojo);
+  color: var(--rojo);
+  padding: 0.15rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  border-radius: 3px;
+  opacity: 0.85;
+}
+
+/* ───────── Botones ───────── */
+.s-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  background: var(--rojo);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.0625rem;
+  padding: 0.95rem 1.6rem;
+  border-radius: 10px;
+  transition: background 140ms, transform 140ms;
+}
+.s-boton:hover { background: var(--rojo-2); }
+.s-boton:active { transform: translateY(1px); }
+.s-boton:disabled { opacity: 0.55; cursor: not-allowed; }
+.s-boton-sec {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  padding: 0.75rem 1.2rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--carbon);
+  background: #fff;
+}
+.s-boton-sec:hover { background: var(--fondo); }
+
+/* ───────── Secciones claras ───────── */
+.s-seccion { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
+.s-titulo {
+  font-size: clamp(2.4rem, 5.5vw, 4.25rem);
+  font-weight: 800;
+}
+.s-paso-num {
+  font-family: var(--f-display), sans-serif;
+  font-weight: 800;
+  font-size: 3.5rem;
+  line-height: 1;
+  color: var(--oro);
+}
+
+.s-campo {
+  width: 100%;
+  background: #fff;
+  border: 1.5px solid var(--linea);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  font-size: 1.125rem;
+  font-family: inherit;
+}
+.s-campo:focus { outline: none; border-color: var(--carbon); box-shadow: 0 0 0 3px #d4a53c55; }
+
+.s-zona {
+  display: block;
+  border: 2px dashed #c9c3b6;
+  border-radius: 14px;
+  padding: 1.6rem 1.2rem;
+  text-align: center;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 140ms, background 140ms;
+}
+.s-zona:hover, .s-zona[data-arrastrando="1"] { border-color: var(--oro); background: #fffbf0; }
+.s-zona:focus-within { border-color: var(--carbon); }
+
+.s-aviso {
+  border-left: 4px solid var(--oro);
+  background: #fff8e6;
+  padding: 0.85rem 1rem;
+  border-radius: 0 8px 8px 0;
+  font-size: 0.97rem;
+}
+.s-aviso[data-tono="error"] { border-color: var(--rojo); background: #fdeceb; }
+.s-aviso[data-tono="ok"] { border-color: #2f7d58; background: #e8f4ee; }
+
+.s-pie {
+  background: var(--carbon);
+  color: #cfc9bd;
+}
+.s-pie a:hover { color: var(--oro); }
+
+/* Campo trampa para bots: fuera de la vista y del orden de tabulación */
+.s-trampa {
+  position: absolute !important;
+  left: -10000px !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sitio *, .sitio *::before, .sitio *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
