@@ -131,6 +131,8 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
             <h2 id="t-pagos" className="cifra mb-4 text-xl">Pagos registrados</h2>
             {filasPagos.length === 0 ? (
               <Aviso>Este crédito aún no tiene desembolso registrado.</Aviso>
+            ) : filasPagos.every((p) => p.periodo === 0) ? (
+              <Aviso>Aún no hay pagos registrados. Saldo desde el desembolso: {cop(filasPagos[0].saldo)}.</Aviso>
             ) : (
               <div className="overflow-x-auto">
                 <table className="tabla">
@@ -147,7 +149,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                     </tr>
                   </thead>
                   <tbody>
-                    {filasPagos.map((p, i) => (
+                    {filasPagos.map((p, i) => p.periodo === 0 ? null : (
                       <tr key={p.id}>
                         <td className="text-xs">{p.periodo === 0 ? <span className="rotulo">Desembolso</span> : p.periodo}</td>
                         <td>{fecha(p.fecha)}</td>

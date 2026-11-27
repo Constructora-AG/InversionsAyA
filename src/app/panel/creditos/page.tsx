@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { exigirUsuario } from "@/lib/auth/usuario";
-import { db } from "@/lib/db";
+import { db, ok } from "@/lib/db";
 import { cop, ESTADOS_CREDITO, fecha, PERIODICIDAD } from "@/lib/formato";
 import { Encabezado, Paginacion, Sello, Vacio } from "@/components/ui";
 import { BotonAccion } from "@/components/BotonAccion";
 import { hoyBogota } from "@/lib/formato";
+import { SelectAutoEnvio } from "@/components/SelectAutoEnvio";
 import { Exportaciones, FormularioExportar } from "./_compartido/FormularioExportar";
 import { actualizarMorosos } from "./[id]/acciones";
 
@@ -13,15 +14,15 @@ export const metadata: Metadata = { title: "Créditos" };
 
 const POR_PAGINA = 50;
 const FILTROS = [
+  { id: "todos", nombre: "Todos" },
   { id: "activos", nombre: "Activos" },
   { id: "mora", nombre: "En mora" },
   { id: "por-desembolsar", nombre: "Por desembolsar" },
   { id: "terminados", nombre: "Terminados" },
-  { id: "todos", nombre: "Todos" },
 ] as const;
 
 interface Fila {
-  consecutivo: number; estado: number; cliente: string; tipo_cliente: string; id_cliente: string;
+  consecutivo: number; fecha: string; estado: number; cliente: string; tipo_cliente: string; id_cliente: string;
   pagaduria: string; linea: string; monto_solicitado: number; valor_cuota: number; saldo: number | null;
   fecha_desembolso: string | null; fecha_ultimo_pago: string | null; dias_sin_pago: number | null;
   en_mora: boolean; periodicidad: number; tiempo_meses: number; periodo_ultimo_pago: number | null;
@@ -30,18 +31,50 @@ interface Fila {
 export default async function Creditos({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; estado?: string; pagina?: string }>;
+  searchParams: Promise<{ q?: string; estado?: string; pagina?: string; mes?: string; empresa?: string }>;
 }) {
   const u = await exigirUsuario("credito_ver");
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
-  const estado = FILTROS.some((f) => f.id === sp.estado) ? sp.estado! : "activos";
+  const estado = FILTROS.some((f) => f.id === sp.estado) ? sp.estado! : "todos";
   const pagina = Math.max(1, Number(sp.pagina) || 1);
+
+  // Mes de creación del crédito: por defecto el mes en curso; "todos" quita el filtro.
+  const hoy = hoyBogota();
+  const mesActual = hoy.slice(0, 7);
+  const [primero, empresasConCreditos] = await Promise.all([
+    db().from("creditos").select("fecha").order("fecha").limit(1),
+    db().from("v_creditos").select("tipo_pagaduria,id_pagaduria,pagaduria").limit(5000),
+  ]);
+  const primerMes = String((ok(primero) as { fecha: string }[])[0]?.fecha ?? hoy).slice(0, 7);
+  const meses: string[] = [];
+  for (let [a, m] = mesActual.split("-").map(Number); ; ) {
+    const ym = `${a}-${String(m).padStart(2, "0")}`;
+    if (ym < primerMes) break;
+    meses.push(ym);
+    if (--m === 0) [a, m] = [a - 1, 12];
+  }
+  const mes = sp.mes === "todos" ? "todos" : meses.includes(sp.mes ?? "") ? sp.mes! : mesActual;
+  const nombreMes = (ym: string) => {
+    const t = new Date(`${ym}-15T12:00:00Z`).toLocaleDateString("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+
+  // Empresas (pagadurías) con créditos, de la que más tiene a la que menos.
+  const conteo = new Map<string, { nombre: string; n: number }>();
+  for (const r of ok(empresasConCreditos) as { tipo_pagaduria: string; id_pagaduria: string; pagaduria: string }[]) {
+    const k = `${r.tipo_pagaduria}|${r.id_pagaduria}`;
+    const e = conteo.get(k) ?? { nombre: r.pagaduria, n: 0 };
+    e.n++;
+    conteo.set(k, e);
+  }
+  const empresas = [...conteo.entries()].sort((a, b) => b[1].n - a[1].n);
+  const empresa = conteo.has(sp.empresa ?? "") ? sp.empresa! : "";
 
   let consulta = db()
     .from("v_creditos")
     .select(
-      "consecutivo,estado,cliente,tipo_cliente,id_cliente,pagaduria,linea,monto_solicitado,valor_cuota,saldo,fecha_desembolso,fecha_ultimo_pago,dias_sin_pago,en_mora,periodicidad,tiempo_meses,periodo_ultimo_pago",
+      "consecutivo,fecha,estado,cliente,tipo_cliente,id_cliente,pagaduria,linea,monto_solicitado,valor_cuota,saldo,fecha_desembolso,fecha_ultimo_pago,dias_sin_pago,en_mora,periodicidad,tiempo_meses,periodo_ultimo_pago",
       { count: "exact" },
     );
 
@@ -50,6 +83,16 @@ export default async function Creditos({
   if (estado === "por-desembolsar") consulta = consulta.in("estado", [0, 1]);
   if (estado === "terminados") consulta = consulta.eq("estado", 5);
 
+  if (mes !== "todos") {
+    const [a, m] = mes.split("-").map(Number);
+    const siguiente = m === 12 ? `${a + 1}-01-01` : `${a}-${String(m + 1).padStart(2, "0")}-01`;
+    consulta = consulta.gte("fecha", `${mes}-01`).lt("fecha", siguiente);
+  }
+  if (empresa) {
+    const [tipo, id] = empresa.split("|");
+    consulta = consulta.eq("tipo_pagaduria", tipo).eq("id_pagaduria", id);
+  }
+
   if (q) {
     const limpio = q.replace(/[,()*]/g, " ");
     const filtros = [`cliente.ilike.*${limpio}*`, `id_cliente.ilike.*${limpio}*`, `pagaduria.ilike.*${limpio}*`];
@@ -57,14 +100,16 @@ export default async function Creditos({
     consulta = consulta.or(filtros.join(","));
   }
 
-  const orden = estado === "mora" ? "dias_sin_pago" : "consecutivo";
-  const { data, count, error } = await consulta
-    .order(orden, { ascending: false })
+  // En orden de creación (del primero al último); en mora, los más atrasados primero.
+  const { data, count, error } = await (estado === "mora"
+    ? consulta.order("dias_sin_pago", { ascending: false })
+    : consulta.order("consecutivo", { ascending: true }))
     .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
   if (error) throw new Error(error.message);
   const filas = (data ?? []) as Fila[];
 
-  const base = new URLSearchParams({ ...(q && { q }), estado });
+  const filtrosFijos = { ...(q && { q }), mes, ...(empresa && { empresa }) };
+  const base = new URLSearchParams({ ...filtrosFijos, estado });
 
   return (
     <>
@@ -90,6 +135,24 @@ export default async function Creditos({
 
       <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <input type="hidden" name="estado" value={estado} />
+        <label className="w-64">
+          <span className="rotulo">Mes del crédito</span>
+          <SelectAutoEnvio name="mes" defaultValue={mes} className="campo mt-1">
+            {meses.map((m) => (
+              <option key={m} value={m}>{m === mesActual ? `${nombreMes(m)} (en curso)` : nombreMes(m)}</option>
+            ))}
+            <option value="todos">Todos los meses</option>
+          </SelectAutoEnvio>
+        </label>
+        <label className="min-w-56 flex-1">
+          <span className="rotulo">Empresa</span>
+          <SelectAutoEnvio name="empresa" defaultValue={empresa} className="campo mt-1">
+            <option value="">Todas las empresas</option>
+            {empresas.map(([k, e]) => (
+              <option key={k} value={k}>{e.nombre}</option>
+            ))}
+          </SelectAutoEnvio>
+        </label>
         <label className="min-w-64 flex-1">
           <span className="rotulo">Buscar</span>
           <input name="q" defaultValue={q} placeholder="Cliente, cédula, pagaduría o número" className="campo mt-1" />
@@ -100,7 +163,7 @@ export default async function Creditos({
       <nav aria-label="Filtrar por estado" className="mb-4 flex flex-wrap gap-1 border-b border-filete">
         {FILTROS.map((f) => {
           const activo = f.id === estado;
-          const href = `?${new URLSearchParams({ ...(q && { q }), estado: f.id })}`;
+          const href = `?${new URLSearchParams({ ...filtrosFijos, estado: f.id })}`;
           return (
             <Link
               key={f.id}
@@ -115,13 +178,17 @@ export default async function Creditos({
       </nav>
 
       {filas.length === 0 ? (
-        <Vacio>No hay créditos con esos criterios.</Vacio>
+        <Vacio>
+          No hay créditos con esos criterios{mes !== "todos" ? ` en ${nombreMes(mes).toLowerCase()}` : ""}.{" "}
+          {mes !== "todos" && <Link className="enlace" href={`?${new URLSearchParams({ ...filtrosFijos, mes: "todos", estado })}`}>Ver todos los meses</Link>}
+        </Vacio>
       ) : (
         <div className="overflow-x-auto">
           <table className="tabla">
             <thead>
               <tr>
                 <th>N.º</th>
+                <th>Fecha</th>
                 <th>Cliente</th>
                 <th>Línea</th>
                 <th>Estado</th>
@@ -141,6 +208,7 @@ export default async function Creditos({
                         #{c.consecutivo}
                       </Link>
                     </td>
+                    <td className="whitespace-nowrap text-xs">{fecha(c.fecha)}</td>
                     <td>
                       <Link href={`/panel/creditos/${c.consecutivo}`} className="hover:underline">
                         {c.cliente}

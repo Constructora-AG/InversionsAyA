@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const id = Number((await params).id);
   const d = await cargarCreditoDoc(id);
   if (!d) return noEncontrado("Crédito no encontrado.");
-  const pagos = await cargarPagos(id);
+  const pagos = (await cargarPagos(id)).filter((p) => p.periodo > 0 && p.amortizacion_cuota > 0);
 
   type Fila = { k: string; v: string | number };
   const resumen: Fila[] = [

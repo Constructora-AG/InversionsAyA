@@ -11,6 +11,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const id = Number((await params).id);
   const d = await cargarCreditoDoc(id);
   if (!d) return noEncontrado("Crédito no encontrado.");
-  const pagos = await cargarPagos(id);
+  const pagos = (await cargarPagos(id)).filter((p) => p.periodo > 0 && p.amortizacion_cuota > 0);
   return responderPdf(<PagosCreditoPdf empresa={await obtenerEmpresa()} d={d} pagos={pagos} usuario={u.nombre || u.usuario} />, `Pagos_Credito_${id}.pdf`);
 }

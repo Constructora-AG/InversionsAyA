@@ -29,6 +29,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     .from("v_pagos")
     .select("id,credito,periodo,fecha,amortizacion_cuota,intereses,capital,seguro,saldo,cliente,tipo_cliente,id_cliente,pagaduria", { count: "exact" })
     .gt("periodo", 0)
+    .gt("amortizacion_cuota", 0)
     .gte("fecha", desde)
     .lte("fecha", hasta);
   if (q) {
@@ -38,8 +39,9 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     consulta = consulta.or(f.join(","));
   }
   const { data, count, error } = await consulta
-    .order("fecha", { ascending: false })
-    .order("id", { ascending: false })
+    // En orden de creación: del primer crédito desembolsado al último, y cada uno por cuota.
+    .order("credito", { ascending: true })
+    .order("periodo", { ascending: true })
     .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
   if (error) throw new Error(error.message);
   const filas = (data ?? []) as Pago[];
@@ -49,6 +51,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     .from("v_pagos")
     .select("amortizacion_cuota,intereses,capital,seguro")
     .gt("periodo", 0)
+    .gt("amortizacion_cuota", 0)
     .gte("fecha", desde)
     .lte("fecha", hasta)
     .limit(10000);
@@ -57,7 +60,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <Encabezado rotulo="Cartera" titulo="Pagos" acciones={u.puede("pago_nuevo") && <Link href="/panel/pagos/importar" className="boton">Importar pagos</Link>}>
-        Recaudo registrado por fecha de pago. Por defecto, el mes en curso.
+        Recaudo registrado en el rango de fechas, del primer crédito desembolsado al último. Por defecto, el mes en curso.
       </Encabezado>
 
       <Exportaciones>
@@ -98,8 +101,8 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           <table className="tabla">
             <thead>
               <tr>
-                <th>Fecha</th>
                 <th>Crédito</th>
+                <th>Fecha</th>
                 <th>Cliente</th>
                 <th className="num">Cuota</th>
                 <th className="num">Valor</th>
@@ -111,8 +114,8 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
             <tbody>
               {filas.map((p) => (
                 <tr key={p.id}>
-                  <td className="whitespace-nowrap">{fecha(p.fecha)}</td>
                   <td><Link className="enlace font-mono text-xs" href={`/panel/creditos/${p.credito}`}>#{p.credito}</Link></td>
+                  <td className="whitespace-nowrap">{fecha(p.fecha)}</td>
                   <td>
                     {p.cliente}
                     <span className="block text-xs text-tinta-3">{p.tipo_cliente} {p.id_cliente} · {p.pagaduria}</span>
