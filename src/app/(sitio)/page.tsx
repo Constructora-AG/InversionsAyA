@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BotonEmpresa } from "@/components/sitio/BotonEmpresa";
 import { Simulador } from "@/components/sitio/Simulador";
 import { estadoSistema } from "@/lib/bloqueo";
 import { catalogoPortal, contactoPortal } from "@/lib/portal/datos";
@@ -53,18 +54,22 @@ export default async function Inicio() {
       <main>
         <section className="s-hero">
           <div className="s-contenedor">
-            <p className="s-rotulo !text-[var(--oro)]">Créditos por libranza</p>
-            <h1 className="s-display mt-3">
-              Tu crédito,
-              <br />
-              <em>descontado</em> de tu nómina.
-            </h1>
-            <p className="s-bajada mt-6">
-              Si trabajas en una empresa con convenio con A&amp;A, simula tu crédito y envía tu solicitud. La cuota se descuenta
-              directamente de tu pago.
-            </p>
-            <div className="mt-12">
+            <div>
               <Simulador
+                encabezado={
+                  <header className="s-hero-cab">
+                <p className="s-rotulo !text-[var(--oro)]">Créditos por libranza</p>
+                <h1 className="s-display mt-3">
+                  Tu crédito,
+                  <br />
+                  <em>descontado</em> de tu nómina.
+                </h1>
+                <p className="s-bajada mt-6">
+                  Si trabajas en una empresa con convenio con A&amp;A, simula tu crédito y envía tu solicitud. La cuota se descuenta
+                  directamente de tu pago.
+                </p>
+                  </header>
+                }
                 pagadurias={pagadurias}
                 bloqueado={sistema.bloqueado}
                 mensajeBloqueo={sistema.mensaje_bloqueo}
@@ -77,10 +82,10 @@ export default async function Inicio() {
 
         <section id="como-funciona" className="s-seccion bg-white">
           <div className="s-contenedor">
-            <h2 className="s-titulo s-display">Cómo funciona</h2>
+            <h2 className="s-titulo s-display s-revela">Cómo funciona</h2>
             <ol className="mt-10 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
               {PASOS.map((p, i) => (
-                <li key={p.t} className="border-t-2 border-[var(--carbon)] pt-4">
+                <li key={p.t} className="s-revela border-t-2 border-[var(--carbon)] pt-4">
                   <span className="s-paso-num" aria-hidden>{i + 1}</span>
                   <h3 className="mt-3 text-xl font-bold">{p.t}</h3>
                   <p className="mt-2 text-[var(--humo)]">{p.d}</p>
@@ -93,11 +98,11 @@ export default async function Inicio() {
         <section id="requisitos" className="s-seccion">
           <div className="s-contenedor grid gap-12 lg:grid-cols-2">
             <div>
-              <h2 className="s-titulo s-display">Qué necesitas</h2>
+              <h2 className="s-titulo s-display s-revela">Qué necesitas</h2>
               <p className="mt-4 max-w-md text-[var(--humo)]">Ten estos documentos a mano en PDF. Puedes escanearlos con el celular.</p>
               <ul className="mt-8 space-y-3">
                 {DOCUMENTOS.map((d) => (
-                  <li key={d} className="flex items-center gap-3 text-lg">
+                  <li key={d} className="s-revela flex items-center gap-3 text-lg">
                     <span aria-hidden className="h-2.5 w-2.5 shrink-0 rotate-45 bg-[var(--rojo)]" />
                     {d}
                   </li>
@@ -106,11 +111,13 @@ export default async function Inicio() {
             </div>
             {pagadurias.length > 0 && (
               <div>
-                <h2 className="s-titulo s-display">Empresas con convenio</h2>
-                <p className="mt-4 max-w-md text-[var(--humo)]">Si tu empresa no aparece, pregunta en tu área de nómina.</p>
+                <h2 className="s-titulo s-display s-revela">Empresas con convenio</h2>
+                <p className="mt-4 max-w-md text-[var(--humo)]">Toca tu empresa para simular con sus condiciones. Si no aparece, pregunta en tu área de nómina.</p>
                 <ul className="mt-8 divide-y divide-[var(--linea)] border-y border-[var(--linea)]">
                   {pagadurias.map((p) => (
-                    <li key={p.clave} className="py-3 text-[1rem] font-bold uppercase tracking-wide">{p.nombre}</li>
+                    <li key={p.clave}>
+                      <BotonEmpresa clave={p.clave} nombre={p.nombre} />
+                    </li>
                   ))}
                 </ul>
               </div>

@@ -332,3 +332,176 @@
 @media (prefers-reduced-motion: reduce) {
   .sitio *, .sitio *::before, .sitio *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* ───────── Hero con el anillo de cuotas (3D) ───────── */
+.sitio { --rojo-vivo: #e0463b; }
+
+.s-simulador {
+  display: grid;
+  gap: 2.5rem;
+}
+@media (min-width: 1024px) {
+  .s-simulador {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 3.5rem;
+    align-items: start;
+  }
+}
+.s-hero-cab h1 {
+  font-size: clamp(2.9rem, 6.2vw, 5.6rem);
+}
+
+.s-sim-der {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Escenario 3D: el anillo vive en una "bandeja" oscura con luz cálida. */
+.s-escenario {
+  position: relative;
+  margin: 0;
+  height: clamp(22rem, 92vw, 36rem);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 62%, #d4a53c26, transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 0%, #34312c, #1b1a17 75%);
+  box-shadow: inset 0 0 0 1px #ffffff12, 0 40px 80px -40px #000;
+  isolation: isolate;
+}
+@media (min-width: 1024px) {
+  .s-escenario { height: clamp(30rem, 44vw, 38rem); }
+}
+.s-escenario canvas { display: block; }
+
+.s-ficha {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 2;
+  width: min(17.5rem, calc(100% - 2rem));
+  padding: 0.85rem 1rem 0.9rem;
+  border-radius: 0.75rem;
+  background: #1b1a17cc;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid #ffffff14;
+  color: #efe9dc;
+  pointer-events: none;
+  font-size: 0.9rem;
+}
+.s-ficha-cab { color: #bdb6a8; font-size: 0.8rem; letter-spacing: 0.02em; }
+.s-ficha-cab strong { color: #fff; }
+.s-ficha-valor { font-size: 2.4rem; font-weight: 800; color: #fff; margin-top: 0.15rem; line-height: 1; }
+.s-ficha dl { margin-top: 0.6rem; display: grid; gap: 0.3rem; }
+.s-ficha dl div { display: flex; justify-content: space-between; gap: 0.75rem; }
+.s-ficha dt { color: #bdb6a8; display: flex; align-items: center; gap: 0.45rem; }
+.s-ficha dd { font-variant-numeric: tabular-nums; font-weight: 700; }
+.s-ficha-texto { margin-top: 0.35rem; line-height: 1.4; }
+.s-ficha-ayuda { margin-top: 0.55rem; font-size: 0.78rem; color: #8f8a80; }
+
+.s-leyenda {
+  position: absolute;
+  left: 1rem;
+  bottom: 0.9rem;
+  z-index: 2;
+  display: flex;
+  gap: 1rem;
+  font-size: 0.78rem;
+  color: #bdb6a8;
+  pointer-events: none;
+}
+.s-leyenda li { display: flex; align-items: center; gap: 0.4rem; }
+.s-punto {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  flex: none;
+}
+.s-punto[data-c="oro"] { background: radial-gradient(circle at 35% 35%, #f6d47a, #b8892a); }
+.s-punto[data-c="rojo"] { background: radial-gradient(circle at 35% 35%, #ec5a4e, #8e1c15); }
+
+/* El volante sale de debajo del anillo, como un recibo. */
+.s-volante-envoltura {
+  position: relative;
+  z-index: 3;
+  margin-top: -2.25rem;
+  margin-inline: 0.75rem;
+}
+@media (min-width: 1024px) {
+  .s-volante-envoltura {
+    margin-top: -4.5rem;
+    margin-left: auto;
+    margin-right: 1.5rem;
+    width: min(26rem, 88%);
+  }
+}
+
+/* ───────── Aparición al hacer scroll (sin JavaScript) ───────── */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .s-revela {
+      animation: s-revela linear both;
+      animation-timeline: view();
+      animation-range: entry 5% cover 28%;
+    }
+  }
+}
+@keyframes s-revela {
+  from { opacity: 0; transform: translateY(2.5rem); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Empresas con convenio: atajo al simulador */
+.s-empresa {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.8rem;
+  text-align: left;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+.s-empresa span:last-child {
+  flex: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--rojo);
+  opacity: 0;
+  transform: translateX(-0.4rem);
+  transition: opacity 160ms, transform 160ms;
+}
+.s-empresa:hover span:last-child,
+.s-empresa:focus-visible span:last-child {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: none) {
+  .s-empresa span:last-child { opacity: 1; transform: none; }
+}
+.s-ficha-leyenda { margin-top: 0.6rem; display: flex; gap: 0.9rem; font-size: 0.78rem; color: #d9d3c7; }
+.s-ficha-leyenda span { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+/* Celular: la ficha se compacta para no tapar el anillo. */
+@media (max-width: 639px) {
+  .s-escenario { height: clamp(25rem, 118vw, 34rem); }
+  .s-ficha {
+    top: 0.6rem;
+    left: 0.6rem;
+    width: calc(100% - 1.2rem);
+    padding: 0.6rem 0.75rem;
+    font-size: 0.82rem;
+  }
+  .s-ficha-texto { margin-top: 0.2rem; line-height: 1.3; }
+  .s-ficha-leyenda { margin-top: 0.35rem; }
+  .s-ficha-ayuda { margin-top: 0.3rem; }
+  .s-ficha-valor { font-size: 1.9rem; }
+  .s-ficha dl { margin-top: 0.35rem; gap: 0.15rem; }
+}

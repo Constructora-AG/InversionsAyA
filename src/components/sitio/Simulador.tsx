@@ -1,7 +1,11 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
+import { EscenarioAnillo } from "./EscenarioAnillo";
+
+/** Evento que dispara la lista de empresas para preconfigurar el simulador. */
+export const EVENTO_EMPRESA = "aya:empresa";
 import type { PagaduriaPortal } from "@/lib/portal/datos";
 import { enviarSolicitud, prepararSubida, verificarCliente } from "@/lib/portal/acciones";
 
@@ -25,6 +29,7 @@ export function Simulador({
   mensajeBloqueo,
   enLinea,
   correoContacto,
+  encabezado,
 }: {
   pagadurias: PagaduriaPortal[];
   bloqueado: boolean;
@@ -32,6 +37,8 @@ export function Simulador({
   /** Envío en línea con documentos (activo salvo PORTAL_SOLICITUD_EN_LINEA=0); si no, se ofrece el contacto por correo. */
   enLinea: boolean;
   correoContacto: string;
+  /** Título y bajada del hero, que van sobre los controles. */
+  encabezado?: React.ReactNode;
 }) {
   const id = useId();
   const [clavePag, setClavePag] = useState(pagadurias[0]?.clave ?? "");
@@ -63,14 +70,39 @@ export function Simulador({
     });
   }, [linea, monto, plazo]);
 
+  /** Cuota del monto máximo de la línea en este plazo: escala la altura de las columnas del anillo. */
+  const cuotaReferencia = useMemo(() => {
+    if (!linea) return 1;
+    return generarPlan({
+      monto: linea.maximo_prestamo, plazo, interesEA: linea.interes, corretaje: linea.corretaje, fianza: linea.fianza,
+      seguro: linea.seguro, cobroSeguro: linea.cobro_seguro as CobroSeguro, mensual: linea.periodicidad !== 0, corretajeAnual: linea.corretaje_anual === 1,
+    }).valorCuota;
+  }, [linea, plazo]);
+
+  // La lista "Empresas con convenio" puede elegir la empresa del simulador.
+  const elegirEmpresa = useEffectEvent((clave: string) => {
+    const p = pagadurias.find((x) => x.clave === clave);
+    if (!p) return;
+    setClavePag(clave);
+    aplicarLinea(p.lineas[0]);
+  });
+  useEffect(() => {
+    const alElegir = (ev: Event) => elegirEmpresa((ev as CustomEvent<string>).detail);
+    window.addEventListener(EVENTO_EMPRESA, alElegir);
+    return () => window.removeEventListener(EVENTO_EMPRESA, alElegir);
+  }, []);
+
   const [solicitando, setSolicitando] = useState(false);
   const solicitudRef = useRef<HTMLDivElement>(null);
 
   if (!pag || !linea || !plan) {
     return (
-      <p className="s-aviso" data-tono="error">
-        En este momento no hay líneas de crédito disponibles en línea. Escríbenos y te atendemos.
-      </p>
+      <>
+        {encabezado}
+        <p className="s-aviso mt-10" data-tono="error">
+          En este momento no hay líneas de crédito disponibles en línea. Escríbenos y te atendemos.
+        </p>
+      </>
     );
   }
 
@@ -93,9 +125,11 @@ export function Simulador({
 
   return (
     <>
-      <div className="grid gap-10 lg:grid-cols-[1fr_minmax(0,27rem)] lg:gap-14" id="simulador">
+      <div className="s-simulador" id="simulador">
+        <div className="s-sim-izq min-w-0">
+        {encabezado}
         {/* Controles */}
-        <form className="min-w-0 space-y-7" onSubmit={(e) => e.preventDefault()} aria-label="Simulador de crédito">
+        <form className="mt-10 min-w-0 space-y-7" onSubmit={(e) => e.preventDefault()} aria-label="Simulador de crédito">
           <div className="grid gap-5 sm:grid-cols-2 [&>*]:min-w-0">
             <label className="s-control" htmlFor={`${id}-pag`}>
               <span className="s-rotulo">Empresa donde trabajas</span>
@@ -195,7 +229,11 @@ export function Simulador({
           </div>
         </form>
 
-        {/* Volante de pago */}
+        </div>
+
+        {/* Anillo 3D + volante de pago */}
+        <div className="s-sim-der min-w-0">
+        <EscenarioAnillo tabla={plan.tabla} cuotaReferencia={cuotaReferencia} quincenal={quincenal} />
         <Volante
           empresa={pag.nombre}
           linea={linea.nombre}
@@ -205,6 +243,7 @@ export function Simulador({
           tasa={linea.interes}
           plan={plan}
         />
+        </div>
       </div>
 
       {solicitando && !enLinea && (
@@ -262,7 +301,7 @@ function Volante({
   const [verPlan, setVerPlan] = useState(false);
   const clave = `${monto}-${plazo}-${linea}`;
   return (
-    <aside aria-label="Resultado de la simulación" className="min-w-0 lg:sticky lg:top-6 lg:self-start">
+    <aside aria-label="Resultado de la simulación" className="s-volante-envoltura min-w-0">
       <div className="s-volante s-impreso">
         <div className="s-volante-cab">
           <p className="text-[0.72rem] font-bold tracking-[0.14em]">VOLANTE DE PAGO · SIMULACIÓN</p>
