@@ -7,6 +7,7 @@ import { Encabezado, Paginacion, Sello, Vacio } from "@/components/ui";
 import { BotonAccion } from "@/components/BotonAccion";
 import { hoyBogota } from "@/lib/formato";
 import { SelectAutoEnvio } from "@/components/SelectAutoEnvio";
+import { empresasConCreditos } from "@/lib/empresas-con-creditos";
 import { Exportaciones, FormularioExportar } from "./_compartido/FormularioExportar";
 import { actualizarMorosos } from "./[id]/acciones";
 
@@ -42,9 +43,9 @@ export default async function Creditos({
   // Mes de creación del crédito: por defecto el mes en curso; "todos" quita el filtro.
   const hoy = hoyBogota();
   const mesActual = hoy.slice(0, 7);
-  const [primero, empresasConCreditos] = await Promise.all([
+  const [primero, empresas] = await Promise.all([
     db().from("creditos").select("fecha").order("fecha").limit(1),
-    db().from("v_creditos").select("tipo_pagaduria,id_pagaduria,pagaduria").limit(5000),
+    empresasConCreditos(),
   ]);
   const primerMes = String((ok(primero) as { fecha: string }[])[0]?.fecha ?? hoy).slice(0, 7);
   const meses: string[] = [];
@@ -60,16 +61,7 @@ export default async function Creditos({
     return t.charAt(0).toUpperCase() + t.slice(1);
   };
 
-  // Empresas (pagadurías) con créditos, de la que más tiene a la que menos.
-  const conteo = new Map<string, { nombre: string; n: number }>();
-  for (const r of ok(empresasConCreditos) as { tipo_pagaduria: string; id_pagaduria: string; pagaduria: string }[]) {
-    const k = `${r.tipo_pagaduria}|${r.id_pagaduria}`;
-    const e = conteo.get(k) ?? { nombre: r.pagaduria, n: 0 };
-    e.n++;
-    conteo.set(k, e);
-  }
-  const empresas = [...conteo.entries()].sort((a, b) => b[1].n - a[1].n);
-  const empresa = conteo.has(sp.empresa ?? "") ? sp.empresa! : "";
+  const empresa = empresas.some((e) => e.clave === sp.empresa) ? sp.empresa! : "";
 
   let consulta = db()
     .from("v_creditos")
@@ -148,8 +140,8 @@ export default async function Creditos({
           <span className="rotulo">Empresa</span>
           <SelectAutoEnvio name="empresa" defaultValue={empresa} className="campo mt-1">
             <option value="">Todas las empresas</option>
-            {empresas.map(([k, e]) => (
-              <option key={k} value={k}>{e.nombre}</option>
+            {empresas.map((e) => (
+              <option key={e.clave} value={e.clave}>{e.nombre}</option>
             ))}
           </SelectAutoEnvio>
         </label>

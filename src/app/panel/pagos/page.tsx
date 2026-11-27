@@ -4,6 +4,8 @@ import { exigirUsuario } from "@/lib/auth/usuario";
 import { db } from "@/lib/db";
 import { cop, fecha, hoyBogota } from "@/lib/formato";
 import { Encabezado, Paginacion, Vacio } from "@/components/ui";
+import { SelectAutoEnvio } from "@/components/SelectAutoEnvio";
+import { empresasConCreditos } from "@/lib/empresas-con-creditos";
 import { Exportaciones, FormularioExportar } from "../creditos/_compartido/FormularioExportar";
 
 export const metadata: Metadata = { title: "Pagos" };
@@ -14,7 +16,7 @@ interface Pago {
   capital: number; seguro: number; saldo: number; cliente: string; tipo_cliente: string; id_cliente: string; pagaduria: string;
 }
 
-export default async function Pagos({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; q?: string; pagina?: string }> }) {
+export default async function Pagos({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; q?: string; pagina?: string; empresa?: string }> }) {
   const u = await exigirUsuario("pago_ver");
   const sp = await searchParams;
   const hoy = hoyBogota();
@@ -24,6 +26,9 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   const hasta = esFecha(sp.hasta) ? sp.hasta! : hoy;
   const q = (sp.q ?? "").trim();
   const pagina = Math.max(1, Number(sp.pagina) || 1);
+  const empresas = await empresasConCreditos();
+  const empresa = empresas.some((e) => e.clave === sp.empresa) ? sp.empresa! : "";
+  const [tipoEmpresa, idEmpresa] = empresa.split("|");
 
   let consulta = db()
     .from("v_pagos")
@@ -32,6 +37,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     .gt("amortizacion_cuota", 0)
     .gte("fecha", desde)
     .lte("fecha", hasta);
+  if (empresa) consulta = consulta.eq("tipo_pagaduria", tipoEmpresa).eq("id_pagaduria", idEmpresa);
   if (q) {
     const l = q.replace(/[,()*]/g, " ");
     const f = [`cliente.ilike.*${l}*`, `id_cliente.ilike.*${l}*`, `pagaduria.ilike.*${l}*`];
@@ -47,14 +53,15 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   const filas = (data ?? []) as Pago[];
 
   // Totales del período completo (no solo de la página)
-  const { data: tot } = await db()
+  let totales = db()
     .from("v_pagos")
     .select("amortizacion_cuota,intereses,capital,seguro")
     .gt("periodo", 0)
     .gt("amortizacion_cuota", 0)
     .gte("fecha", desde)
-    .lte("fecha", hasta)
-    .limit(10000);
+    .lte("fecha", hasta);
+  if (empresa) totales = totales.eq("tipo_pagaduria", tipoEmpresa).eq("id_pagaduria", idEmpresa);
+  const { data: tot } = await totales.limit(10000);
   const suma = (k: "amortizacion_cuota" | "intereses" | "capital" | "seguro") => (tot ?? []).reduce((a, r) => a + Number(r[k]), 0);
 
   return (
@@ -77,6 +84,15 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
         <label>
           <span className="rotulo">Hasta</span>
           <input type="date" name="hasta" defaultValue={hasta} className="campo mt-1" />
+        </label>
+        <label className="min-w-56 flex-1">
+          <span className="rotulo">Empresa</span>
+          <SelectAutoEnvio name="empresa" defaultValue={empresa} className="campo mt-1">
+            <option value="">Todas las empresas</option>
+            {empresas.map((e) => (
+              <option key={e.clave} value={e.clave}>{e.nombre}</option>
+            ))}
+          </SelectAutoEnvio>
         </label>
         <label className="min-w-56 flex-1">
           <span className="rotulo">Cliente, cédula o crédito</span>
@@ -131,7 +147,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           </table>
         </div>
       )}
-      <Paginacion pagina={pagina} total={count ?? 0} porPagina={POR_PAGINA} base={new URLSearchParams({ desde, hasta, ...(q && { q }) })} />
+      <Paginacion pagina={pagina} total={count ?? 0} porPagina={POR_PAGINA} base={new URLSearchParams({ desde, hasta, ...(empresa && { empresa }), ...(q && { q }) })} />
     </>
   );
 }
