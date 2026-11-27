@@ -54,10 +54,11 @@ export const usuarioActual = cache(async (): Promise<UsuarioActual | null> => {
 });
 
 /** Exige sesión (y opcionalmente un permiso) en páginas y acciones del servidor. */
-export async function exigirUsuario(permiso?: Permiso | "admin"): Promise<UsuarioActual> {
+export async function exigirUsuario(permiso?: Permiso | "admin" | "superadmin"): Promise<UsuarioActual> {
   const u = await usuarioActual();
   if (!u) redirect("/login");
-  if (permiso === "admin" && !u.esAdmin) redirect("/?denegado=1");
-  if (permiso && permiso !== "admin" && !u.puede(permiso)) redirect("/?denegado=1");
+  if (permiso === "superadmin" && !u.esSuperadmin) redirect("/panel?denegado=1");
+  if (permiso === "admin" && !u.esAdmin) redirect("/panel?denegado=1");
+  if (permiso && permiso !== "admin" && permiso !== "superadmin" && !u.puede(permiso)) redirect("/panel?denegado=1");
   return u;
 }

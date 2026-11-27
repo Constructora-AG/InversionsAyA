@@ -86,7 +86,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
               {filas.map((c) => (
                 <tr key={`${c.tipo}-${c.id}`}>
                   <td>
-                    <Link href={`/creditos?q=${encodeURIComponent(c.id)}&estado=todos`} className="hover:underline">{c.nombre}</Link>
+                    <Link href={`/panel/creditos?q=${encodeURIComponent(c.id)}&estado=todos`} className="hover:underline">{c.nombre}</Link>
                     <span className="block text-xs text-tinta-3">
                       {c.tipo} {c.id}
                       {c.telefono && c.telefono !== "0" ? ` · ${c.telefono}` : ""}

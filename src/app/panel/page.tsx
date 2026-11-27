@@ -56,12 +56,12 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
         <div className="mt-8 flex flex-wrap gap-x-8 gap-y-2 border-y border-filete py-3 text-sm">
           <span className="rotulo self-center">Pendiente</span>
           {r.solicitudes_pendientes > 0 && (
-            <Link href="/solicitudes?estado=pendientes" className="enlace">
+            <Link href="/panel/solicitudes?estado=pendientes" className="enlace">
               {r.solicitudes_pendientes} solicitud(es) por revisar
             </Link>
           )}
           {r.creditos_por_desembolsar > 0 && (
-            <Link href="/creditos?estado=por-desembolsar" className="enlace">
+            <Link href="/panel/creditos?estado=por-desembolsar" className="enlace">
               {r.creditos_por_desembolsar} crédito(s) por desembolsar
             </Link>
           )}
@@ -137,7 +137,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
               {r.mas_atrasados.map((c) => (
                 <tr key={c.credito}>
                   <td>
-                    <Link className="enlace font-mono text-xs" href={`/creditos/${c.credito}`}>
+                    <Link className="enlace font-mono text-xs" href={`/panel/creditos/${c.credito}`}>
                       #{c.credito}
                     </Link>
                   </td>

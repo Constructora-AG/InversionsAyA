@@ -1,14 +1,14 @@
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { salir } from "@/app/login/actions";
 import { EnlaceNav } from "./EnlaceNav";
-import { SECCIONES } from "./navegacion";
+import { cumple, SECCIONES } from "./navegacion";
 
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
   const u = await exigirUsuario();
 
   const secciones = SECCIONES.map((s) => ({
     ...s,
-    items: s.items.filter((i) => !i.permiso || (i.permiso === "admin" ? u.esAdmin : u.puede(i.permiso))),
+    items: s.items.filter((i) => cumple(u, i.permiso)),
   })).filter((s) => s.items.length > 0);
 
   return (
@@ -33,7 +33,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
         </nav>
 
         <div className="border-t border-papel/10 px-5 py-4 text-sm">
-          <p className="truncate font-semibold">{u.nombre || u.usuario}</p>
+          <a href="/panel/perfil" className="block truncate font-semibold hover:underline">{u.nombre || u.usuario}</a>
           <p className="truncate text-xs text-papel/50">
             {u.usuario}
             {u.esSuperadmin ? " · superadmin" : u.esAdmin ? " · administrador" : ""}

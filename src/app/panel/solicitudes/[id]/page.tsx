@@ -51,7 +51,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
 
   return (
     <>
-      <p className="mb-3 text-sm"><Link href="/solicitudes" className="enlace">← Solicitudes</Link></p>
+      <p className="mb-3 text-sm"><Link href="/panel/solicitudes" className="enlace">← Solicitudes</Link></p>
       <Encabezado
         rotulo={`Solicitud #${s.consecutivo} · ${fecha(s.fecha_solicitud)}`}
         titulo={nombre}
@@ -81,7 +81,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
             </Dato>
             <Dato rotulo="Revisión">{fecha(s.fecha_revision)}</Dato>
             {credito && (
-              <Dato rotulo="Crédito"><Link className="enlace" href={`/creditos/${credito.consecutivo}`}>#{credito.consecutivo}</Link></Dato>
+              <Dato rotulo="Crédito"><Link className="enlace" href={`/panel/creditos/${credito.consecutivo}`}>#{credito.consecutivo}</Link></Dato>
             )}
           </dl>
 

@@ -114,6 +114,6 @@ export async function crearSolicitud(_prev: EstadoSolicitud, form: FormData): Pr
   });
   if (rpcError) return { error: rpcError.message };
 
-  revalidatePath("/solicitudes");
-  redirect(`/solicitudes/${data}?creada=1`);
+  revalidatePath("/panel/solicitudes");
+  redirect(`/panel/solicitudes/${data}?creada=1`);
 }

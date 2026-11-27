@@ -105,7 +105,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
               {filas.map((p) => (
                 <tr key={p.id}>
                   <td className="whitespace-nowrap">{fecha(p.fecha)}</td>
-                  <td><Link className="enlace font-mono text-xs" href={`/creditos/${p.credito}`}>#{p.credito}</Link></td>
+                  <td><Link className="enlace font-mono text-xs" href={`/panel/creditos/${p.credito}`}>#{p.credito}</Link></td>
                   <td>
                     {p.cliente}
                     <span className="block text-xs text-tinta-3">{p.tipo_cliente} {p.id_cliente} · {p.pagaduria}</span>

@@ -46,7 +46,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
       <Encabezado
         rotulo="Originación"
         titulo="Solicitudes"
-        acciones={u.puede("solicitud_nuevo") && <Link href="/solicitudes/nueva" className="boton">Nueva solicitud</Link>}
+        acciones={u.puede("solicitud_nuevo") && <Link href="/panel/solicitudes/nueva" className="boton">Nueva solicitud</Link>}
       >
         Solicitudes de crédito registradas por los analistas.
       </Encabezado>
@@ -94,7 +94,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
                 const est = ESTADOS_SOLICITUD[s.estado];
                 return (
                   <tr key={s.consecutivo}>
-                    <td><Link className="enlace font-mono text-xs" href={`/solicitudes/${s.consecutivo}`}>#{s.consecutivo}</Link></td>
+                    <td><Link className="enlace font-mono text-xs" href={`/panel/solicitudes/${s.consecutivo}`}>#{s.consecutivo}</Link></td>
                     <td className="whitespace-nowrap">{fecha(s.fecha_solicitud)}</td>
                     <td>
                       {s.cliente}
@@ -109,7 +109,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
                     <td className="whitespace-nowrap">
                       <Sello tono={est?.tono ?? "gris"}>{est?.nombre ?? s.estado}</Sello>
                       {s.credito && (
-                        <Link href={`/creditos/${s.credito}`} className="enlace ml-2 text-xs">crédito #{s.credito}</Link>
+                        <Link href={`/panel/creditos/${s.credito}`} className="enlace ml-2 text-xs">crédito #{s.credito}</Link>
                       )}
                     </td>
                   </tr>

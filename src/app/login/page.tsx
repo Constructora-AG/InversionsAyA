@@ -6,7 +6,7 @@ import { FormularioLogin } from "./FormularioLogin";
 export const metadata: Metadata = { title: "Ingreso" };
 
 export default async function PaginaLogin() {
-  if (await usuarioActual()) redirect("/");
+  if (await usuarioActual()) redirect("/panel");
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">

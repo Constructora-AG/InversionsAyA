@@ -50,7 +50,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
   return (
     <>
       <p className="mb-3 text-sm">
-        <Link href="/creditos" className="enlace">← Créditos</Link>
+        <Link href="/panel/creditos" className="enlace">← Créditos</Link>
       </p>
       <Encabezado
         rotulo={`Crédito #${c.consecutivo} · Solicitud #${c.solicitud}`}

@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Panel interno: cada pantalla depende de la sesión y de datos en vivo,
   // así que se renderiza dinámicamente (sin prerender ni caché de componentes).
   cacheComponents: false,
+  // Librerías de Node que no deben empaquetarse (PDF, Excel, correo).
+  serverExternalPackages: ["@react-pdf/renderer", "exceljs", "nodemailer"],
   poweredByHeader: false,
   async headers() {
     return [

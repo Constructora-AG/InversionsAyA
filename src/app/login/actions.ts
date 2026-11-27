@@ -72,7 +72,7 @@ export async function iniciarSesion(_prev: EstadoLogin, form: FormData): Promise
 
   await registrarIngreso(u.usuario);
   await crearSesion(u.usuario);
-  redirect("/");
+  redirect("/panel");
 }
 
 export async function verificarMfa(_prev: EstadoLogin, form: FormData): Promise<EstadoLogin> {
@@ -104,7 +104,7 @@ export async function verificarMfa(_prev: EstadoLogin, form: FormData): Promise<
   await db().from("usuarios").update({ mfa_last_counter: contador }).eq("usuario", u.usuario);
   await registrarIngreso(u.usuario);
   await crearSesion(u.usuario);
-  redirect("/");
+  redirect("/panel");
 }
 
 /** Punto único del formulario: el campo oculto `paso` decide qué se valida. */

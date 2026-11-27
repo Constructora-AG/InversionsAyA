@@ -13,7 +13,7 @@ export default async function NuevaSolicitud() {
 
   return (
     <>
-      <p className="mb-3 text-sm"><Link href="/solicitudes" className="enlace">← Solicitudes</Link></p>
+      <p className="mb-3 text-sm"><Link href="/panel/solicitudes" className="enlace">← Solicitudes</Link></p>
       <Encabezado rotulo="Originación" titulo="Nueva solicitud">
         Las tasas y condiciones se toman de la línea de crédito; el plan se recalcula en el servidor al guardar.
       </Encabezado>

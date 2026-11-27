@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 export function EnlaceNav({ href, nombre, pronto }: { href: string; nombre: string; pronto?: boolean }) {
   const ruta = usePathname();
-  const activo = href === "/" ? ruta === "/" : ruta === href || (ruta.startsWith(href + "/") && href !== "/solicitudes") || (href === "/solicitudes" && ruta.startsWith("/solicitudes/") && ruta !== "/solicitudes/nueva");
+  const activo = href === "/panel" ? ruta === "/panel" : ruta === href || (ruta.startsWith(href + "/") && href !== "/panel/solicitudes") || (href === "/panel/solicitudes" && ruta.startsWith("/panel/solicitudes/") && ruta !== "/panel/solicitudes/nueva");
 
   if (pronto) {
     return (

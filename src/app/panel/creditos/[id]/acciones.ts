@@ -24,8 +24,8 @@ export async function marcarDocumentosRecibidos(credito: number, _prev: EstadoPa
   const u = await exigirUsuario("credito_documento_recibido");
   const { error } = await db().rpc("documentos_recibidos", { p_credito: credito, p_usuario: u.usuario });
   if (error) return { error: error.message };
-  revalidatePath(`/creditos/${credito}`);
-  revalidatePath("/creditos");
+  revalidatePath(`/panel/creditos/${credito}`);
+  revalidatePath("/panel/creditos");
   return { ok: true, mensaje: "Documentos marcados como recibidos." };
 }
 
@@ -35,9 +35,9 @@ export async function desembolsar(credito: number, _prev: EstadoPago, form: Form
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaDesembolso)) return { error: "Escriba la fecha del desembolso." };
   const { error } = await db().rpc("desembolsar_credito", { p_credito: credito, p_fecha: fechaDesembolso, p_usuario: u.usuario });
   if (error) return { error: error.message };
-  revalidatePath(`/creditos/${credito}`);
-  revalidatePath("/creditos");
-  revalidatePath("/");
+  revalidatePath(`/panel/creditos/${credito}`);
+  revalidatePath("/panel/creditos");
+  revalidatePath("/panel");
   return { ok: true, mensaje: "Crédito desembolsado. Ya puede recibir pagos." };
 }
 
@@ -93,9 +93,9 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   });
   if (error) return { error: error.message };
 
-  revalidatePath(`/creditos/${credito}`);
-  revalidatePath("/creditos");
-  revalidatePath("/");
+  revalidatePath(`/panel/creditos/${credito}`);
+  revalidatePath("/panel/creditos");
+  revalidatePath("/panel");
   return {
     ok: true,
     mensaje: r.terminado

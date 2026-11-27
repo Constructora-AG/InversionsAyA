@@ -117,12 +117,12 @@ export default async function Creditos({
                 return (
                   <tr key={c.consecutivo}>
                     <td>
-                      <Link className="enlace font-mono text-xs" href={`/creditos/${c.consecutivo}`}>
+                      <Link className="enlace font-mono text-xs" href={`/panel/creditos/${c.consecutivo}`}>
                         #{c.consecutivo}
                       </Link>
                     </td>
                     <td>
-                      <Link href={`/creditos/${c.consecutivo}`} className="hover:underline">
+                      <Link href={`/panel/creditos/${c.consecutivo}`} className="hover:underline">
                         {c.cliente}
                       </Link>
                       <span className="block text-xs text-tinta-3">
