@@ -1,10 +1,35 @@
 import { exigirUsuario } from "@/lib/auth/usuario";
+import { estadoSistema } from "@/lib/bloqueo";
 import { salir } from "@/app/login/actions";
 import { EnlaceNav } from "./EnlaceNav";
 import { cumple, SECCIONES } from "./navegacion";
 
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
   const u = await exigirUsuario();
+  const sistema = await estadoSistema();
+
+  // Sistema bloqueado: solo el superadmin (proveedor) entra; es quien desbloquea.
+  if (sistema.bloqueado && !u.esSuperadmin) {
+    return (
+      <main className="grid min-h-dvh place-items-center bg-papel p-8">
+        <div className="max-w-lg border-t-[3px] border-terracota pt-6 text-center">
+          <p className="rotulo mb-3">Inversiones y Soluciones A&amp;A</p>
+          <h1 className="cifra text-3xl">{sistema.titulo_bloqueo}</h1>
+          {sistema.mensaje_bloqueo && <p className="mt-4 whitespace-pre-line text-tinta-2">{sistema.mensaje_bloqueo}</p>}
+          <form action={salir} className="mt-8">
+            <button className="boton-sec">Cerrar sesión</button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  const tonoAviso = {
+    info: "border-verde bg-verde-claro text-tinta",
+    success: "border-verde bg-verde-claro text-tinta",
+    warning: "border-ocre bg-ocre-claro text-tinta",
+    danger: "border-terracota bg-terracota-claro text-tinta",
+  }[sistema.aviso_tipo];
 
   const secciones = SECCIONES.map((s) => ({
     ...s,
@@ -44,7 +69,19 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
         </div>
       </aside>
 
-      <main className="min-w-0 px-5 py-8 sm:px-8 lg:px-12 lg:py-10">{children}</main>
+      <div className="min-w-0">
+        {sistema.aviso_activo && sistema.aviso_mensaje && (
+          <div role="status" className={`border-b-2 px-5 py-2 text-center text-sm font-semibold ${tonoAviso}`}>
+            {sistema.aviso_mensaje}
+          </div>
+        )}
+        {sistema.bloqueado && u.esSuperadmin && (
+          <div role="status" className="border-b-2 border-terracota bg-terracota-claro px-5 py-2 text-center text-sm font-semibold">
+            Sistema bloqueado para los demás usuarios. <a href="/panel/sistema" className="underline">Gestionar</a>
+          </div>
+        )}
+        <main className="min-w-0 px-5 py-8 sm:px-8 lg:px-12 lg:py-10">{children}</main>
+      </div>
     </div>
   );
 }

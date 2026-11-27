@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState, useTransition } from "react";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
 import { COBRO_SEGURO, cop, pct, PERIODICIDAD } from "@/lib/formato";
 import { buscarCliente, crearSolicitud, type ClienteEncontrado, type EstadoSolicitud } from "./acciones";
+import { BuscadorClientes } from "@/components/BuscadorClientes";
 
 const soloDigitos = (s: string) => s.replace(/\D/g, "");
 const miles = (s: string) => (soloDigitos(s) ? Number(soloDigitos(s)).toLocaleString("es-CO") : "");
@@ -45,12 +46,12 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
     });
   }, [linea, validacion, montoN, plazoN]);
 
-  function buscar() {
+  function buscar(tipoBuscado = tipo, idBuscado = identificacion) {
     setErrorBusqueda(null);
     setCliente(null);
     setLineaId(null);
     iniciarBusqueda(async () => {
-      const r = await buscarCliente(tipo, identificacion);
+      const r = await buscarCliente(tipoBuscado, idBuscado);
       if (r.error) setErrorBusqueda(r.error);
       if (r.cliente) {
         setCliente(r.cliente);
@@ -73,18 +74,18 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
               <option>PA</option>
             </select>
           </label>
-          <label className="min-w-56 flex-1">
-            <span className="rotulo">Identificación</span>
-            <input
-              value={identificacion}
-              onChange={(e) => setIdentificacion(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), buscar())}
-              inputMode="numeric"
-              className="campo mt-1"
+          <div className="min-w-56 flex-1">
+            <BuscadorClientes
+              valor={identificacion}
+              alCambiar={setIdentificacion}
+              alElegir={(c) => {
+                setTipo(c.tipo);
+                buscar(c.tipo, c.id);
+              }}
               autoFocus
             />
-          </label>
-          <button type="button" onClick={buscar} disabled={buscando || !identificacion} className="boton-sec">
+          </div>
+          <button type="button" onClick={() => buscar()} disabled={buscando || !identificacion} className="boton-sec">
             {buscando ? "Buscando…" : "Buscar cliente"}
           </button>
         </div>

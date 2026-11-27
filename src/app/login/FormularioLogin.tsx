@@ -53,6 +53,7 @@ export function FormularioLogin() {
       <button className="boton w-full justify-center" disabled={enviando}>
         {enviando ? "Verificando…" : "Ingresar"}
       </button>
+      <a href="/olvide-contrasena" className="enlace block text-center text-sm">¿Olvidó su contraseña?</a>
     </form>
   );
 }
