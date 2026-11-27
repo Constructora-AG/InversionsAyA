@@ -42,12 +42,12 @@ describe.skipIf(!conBD)("documentos y exportaciones (rutas reales)", () => {
     tamaños.pagos = await esPdf(await (await import("@/app/panel/creditos/[id]/pagos-pdf/route")).GET(req("/"), ctx(1)));
     tamaños.liquidacion = await esPdf(await (await import("@/app/panel/creditos/[id]/liquidacion/route")).GET(req("/?fecha=2026-11-27"), ctx(1)));
     tamaños.solicitud = await esPdf(await (await import("@/app/panel/solicitudes/[id]/pdf/route")).GET(req("/"), ctx(1)));
-    tamaños.previsualizacion = await esPdf(await (await import("@/app/panel/solicitudes/previsualizacion/route")).GET(req("/?linea=23&monto=2000000&plazo=12&tipo=CC&id=1129541110"), ctx(0) as never));
+    tamaños.previsualizacion = await esPdf(await (await import("@/app/panel/solicitudes/previsualizacion/route")).GET(req("/?linea=23&monto=2000000&plazo=12&tipo=CC&id=1129541110")));
     console.log("\nPDF (bytes):", tamaños);
 
     // Errores controlados
     expect((await (await import("@/app/panel/creditos/[id]/paz-y-salvo/route")).GET(req("/"), ctx(1))).status).toBe(404);
-    expect((await (await import("@/app/panel/solicitudes/previsualizacion/route")).GET(req("/?linea=23&monto=1&plazo=12"), ctx(0) as never)).status).toBe(400);
+    expect((await (await import("@/app/panel/solicitudes/previsualizacion/route")).GET(req("/?linea=23&monto=1&plazo=12"))).status).toBe(400);
   });
 
   it("Excel del crédito, plan, proyección y plantilla", async () => {
