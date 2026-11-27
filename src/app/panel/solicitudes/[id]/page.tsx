@@ -6,7 +6,9 @@ import { db, ok } from "@/lib/db";
 import { COBRO_SEGURO, cop, ESTADOS_SOLICITUD, fecha, pct, PERIODICIDAD, TIPOS_CUENTA } from "@/lib/formato";
 import { Aviso, Dato, Encabezado, Sello } from "@/components/ui";
 import { BotonAccion } from "@/components/BotonAccion";
-import { anular, decidir } from "./acciones";
+import { anular } from "./acciones";
+import { FormularioEdicion } from "./FormularioEdicion";
+import type { CobroSeguro } from "@/lib/finanzas/motor";
 
 export const metadata: Metadata = { title: "Solicitud" };
 
@@ -16,7 +18,8 @@ interface Solicitud {
   corretaje: number; fianza: number; seguro: number; cobro_seguro: number; periodicidad: number; directo: number;
   valor_pagare: number; valor_cuota: number; valor_corretaje: number; valor_fianza: number; ingreso_promedio: number;
   cuenta: string; tipo_cuenta: number;
-  banco: number; lineas_creditos: { nombre: string } | null;
+  tipo_corretaje: string; id_corretaje: string; tipo_fianza: string; id_fianza: string; tipo_seguro: string; id_seguro: string;
+  banco: number; lineas_creditos: { nombre: string; minimo_prestamo: number; maximo_prestamo: number; plazo_minimo: number; plazo_maximo: number; corretaje_anual: number } | null;
   pagadurias: { nombre: string } | null; clientes: { cargo: string; terceros: { nombre: string } | null } | null;
 }
 
@@ -29,7 +32,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
   const s = ok(
     await db()
       .from("solicitudes")
-      .select("*, lineas_creditos(nombre), pagadurias(nombre), clientes(cargo, terceros(nombre))")
+      .select("*, lineas_creditos(nombre, minimo_prestamo, maximo_prestamo, plazo_minimo, plazo_maximo, corretaje_anual), pagadurias(nombre), clientes(cargo, terceros(nombre))")
       .eq("consecutivo", id)
       .maybeSingle(),
   ) as Solicitud | null;
@@ -48,6 +51,24 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
   const decidible = s.estado === 0 || s.estado === 3;
   const anulable = s.estado !== 2 && s.estado !== 4 && (!credito || credito.estado < 2);
   const nombre = s.clientes?.terceros?.nombre ?? `${s.tipo_cliente} ${s.id_cliente}`;
+  const editable = decidible && u.puede("solicitud_aprobacion") && s.lineas_creditos;
+
+  // Opciones de terceros por rol (activos + el asignado actualmente).
+  const opcionesTerceros = async (rol: "corretaje" | "fianza" | "seguro", actual: string) => {
+    const filas = ok(await db().from(`terceros_${rol}`).select("tipo, id, activo, terceros(nombre)")) as { tipo: string; id: string; activo: number; terceros: { nombre: string } | null }[];
+    return filas
+      .filter((t) => Number(t.activo) === 1 || `${t.tipo}|${t.id}` === actual)
+      .map((t) => ({ valor: `${t.tipo}|${t.id}`, nombre: t.id === "0" ? "Ninguno" : `${t.terceros?.nombre ?? ""} (${t.tipo} ${t.id})` }))
+      .sort((a, b) => (a.nombre === "Ninguno" ? -1 : b.nombre === "Ninguno" ? 1 : a.nombre.localeCompare(b.nombre)));
+  };
+  const [tCorretaje, tFianza, tSeguro, bancos] = editable
+    ? await Promise.all([
+        opcionesTerceros("corretaje", `${s.tipo_corretaje}|${s.id_corretaje}`),
+        opcionesTerceros("fianza", `${s.tipo_fianza}|${s.id_fianza}`),
+        opcionesTerceros("seguro", `${s.tipo_seguro}|${s.id_seguro}`),
+        db().from("bancos").select("id, nombre").order("nombre").then((r) => ok(r) as { id: number; nombre: string }[]),
+      ])
+    : [[], [], [], []];
 
   return (
     <>
@@ -59,6 +80,12 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
       >
         {s.tipo_cliente} {s.id_cliente} · {s.pagadurias?.nombre} · {s.clientes?.cargo}
       </Encabezado>
+
+      <nav aria-label="Documentos de la solicitud" className="-mt-4 mb-8 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <span className="rotulo self-center">Documentos</span>
+        <a className="enlace" href={`/panel/solicitudes/${s.consecutivo}/pdf`} target="_blank" rel="noopener">Solicitud y plan (PDF)</a>
+        <a className="enlace" href={`/panel/solicitudes/${s.consecutivo}/xlsx`}>Plan (Excel)</a>
+      </nav>
 
       {creada && <div className="mb-8"><Aviso tono="verde">Solicitud guardada. Queda pendiente de aprobación.</Aviso></div>}
 
@@ -117,14 +144,25 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
         </div>
 
         <aside className="space-y-6 xl:sticky xl:top-8 xl:self-start">
-          {decidible && u.puede("solicitud_aprobacion") && (
-            <div className="space-y-3 border-[1.5px] border-tinta bg-hoja p-5">
-              <h2 className="cifra text-xl">Decisión</h2>
-              <p className="text-xs text-tinta-3">Al aprobar se crea el crédito en estado Pendiente (documentos y desembolso).</p>
-              <BotonAccion accion={decidir.bind(null, s.consecutivo, 1)} etiqueta="Aprobar y crear crédito" confirmar={`¿Aprobar la solicitud #${s.consecutivo} por ${cop(s.monto_solicitado)}?`} />
-              {s.estado !== 3 && <BotonAccion accion={decidir.bind(null, s.consecutivo, 3)} etiqueta="Marcar en proceso" variante="secundario" />}
-              <BotonAccion accion={decidir.bind(null, s.consecutivo, 2)} etiqueta="Rechazar" variante="peligro" confirmar={`¿Rechazar la solicitud #${s.consecutivo}? No se puede deshacer.`} />
-            </div>
+          {editable && s.lineas_creditos && (
+            <FormularioEdicion
+              key={`${s.monto_solicitado}-${s.tiempo_meses}-${s.interes}-${s.estado}`}
+              consecutivo={s.consecutivo}
+              estado={s.estado}
+              inicial={{
+                monto: Number(s.monto_solicitado), plazo: Number(s.tiempo_meses), interes: Number(s.interes), seguro: Number(s.seguro),
+                banco: Number(s.banco), cuenta: s.cuenta ?? "", tipoCuenta: Number(s.tipo_cuenta),
+                corretaje: `${s.tipo_corretaje}|${s.id_corretaje}`, fianza: `${s.tipo_fianza}|${s.id_fianza}`, seguroTercero: `${s.tipo_seguro}|${s.id_seguro}`,
+              }}
+              fijos={{
+                corretaje: Number(s.corretaje), fianza: Number(s.fianza), cobroSeguro: Number(s.cobro_seguro) as CobroSeguro,
+                mensual: Number(s.periodicidad) !== 0, corretajeAnual: Number(s.lineas_creditos.corretaje_anual) === 1,
+                minimo: Number(s.lineas_creditos.minimo_prestamo), maximo: Number(s.lineas_creditos.maximo_prestamo),
+                plazoMinimo: Number(s.lineas_creditos.plazo_minimo), plazoMaximo: Number(s.lineas_creditos.plazo_maximo),
+              }}
+              bancos={bancos as { id: number; nombre: string }[]}
+              terceros={{ corretaje: tCorretaje as { valor: string; nombre: string }[], fianza: tFianza as { valor: string; nombre: string }[], seguro: tSeguro as { valor: string; nombre: string }[] }}
+            />
           )}
           {anulable && u.puede("solicitud_anulacion") && (
             <div className="border border-filete p-5">

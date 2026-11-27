@@ -19,7 +19,7 @@ export function FormularioImportar({ pagadurias, inicial }: { pagadurias: { tipo
           </select>
         </label>
         <label className="block">
-          <span className="rotulo">Archivo Excel (.xlsx, máximo 5 MB)</span>
+          <span className="rotulo">Archivo Excel (.xlsx, máximo 3,5 MB)</span>
           <input
             type="file"
             name="archivo"

@@ -4,6 +4,7 @@ import { exigirUsuario } from "@/lib/auth/usuario";
 import { db } from "@/lib/db";
 import { cop, ESTADOS_SOLICITUD, fecha, PERIODICIDAD } from "@/lib/formato";
 import { Encabezado, Paginacion, Sello, Vacio } from "@/components/ui";
+import { Exportaciones, FormularioExportar } from "../creditos/_compartido/FormularioExportar";
 
 export const metadata: Metadata = { title: "Solicitudes" };
 const POR_PAGINA = 50;
@@ -50,6 +51,11 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
       >
         Solicitudes de crédito registradas por los analistas.
       </Encabezado>
+
+      <Exportaciones>
+        <FormularioExportar accion="/panel/solicitudes/exportar" titulo="Solicitudes por pagaduría y fecha de solicitud"
+          botones={[{ etiqueta: "PDF", nombre: "formato", valor: "pdf" }, { etiqueta: "Excel", nombre: "formato", valor: "xlsx" }]} />
+      </Exportaciones>
 
       <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <input type="hidden" name="estado" value={filtro.id} />

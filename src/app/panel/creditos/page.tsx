@@ -4,6 +4,10 @@ import { exigirUsuario } from "@/lib/auth/usuario";
 import { db } from "@/lib/db";
 import { cop, ESTADOS_CREDITO, fecha, PERIODICIDAD } from "@/lib/formato";
 import { Encabezado, Paginacion, Sello, Vacio } from "@/components/ui";
+import { BotonAccion } from "@/components/BotonAccion";
+import { hoyBogota } from "@/lib/formato";
+import { Exportaciones, FormularioExportar } from "./_compartido/FormularioExportar";
+import { actualizarMorosos } from "./[id]/acciones";
 
 export const metadata: Metadata = { title: "Créditos" };
 
@@ -28,7 +32,7 @@ export default async function Creditos({
 }: {
   searchParams: Promise<{ q?: string; estado?: string; pagina?: string }>;
 }) {
-  await exigirUsuario("credito_ver");
+  const u = await exigirUsuario("credito_ver");
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   const estado = FILTROS.some((f) => f.id === sp.estado) ? sp.estado! : "activos";
@@ -67,6 +71,22 @@ export default async function Creditos({
       <Encabezado rotulo="Cartera" titulo="Créditos">
         Créditos originados desde solicitudes aprobadas, con su saldo al último pago.
       </Encabezado>
+
+      <Exportaciones>
+        <FormularioExportar accion="/panel/creditos/exportar" titulo="Créditos por pagaduría y fecha del crédito" fijos={{ tipo: "todos" }}
+          botones={[{ etiqueta: "PDF", nombre: "formato", valor: "pdf" }, { etiqueta: "Excel", nombre: "formato", valor: "xlsx" }]} />
+        <FormularioExportar accion="/panel/creditos/exportar" titulo="Salidas (desembolsos con terceros, banco e IVA del corretaje)" fijos={{ tipo: "salidas" }}
+          conPagaduria={false} botones={[{ etiqueta: "Excel" }]} />
+        <FormularioExportar accion="/panel/creditos/exportar" titulo="Cartera por edades a una fecha de corte" fijos={{ tipo: "cartera" }} conPagaduria={false}
+          extra={<label><span className="rotulo">Fecha de corte</span><input type="date" name="fecha_cartera" defaultValue={hoyBogota()} className="campo mt-1" /></label>}
+          botones={[{ etiqueta: "Excel" }]} />
+        {u.esAdmin && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-filete pt-3">
+            <p className="flex-1 text-sm"><strong>Actualizar morosos.</strong> Recalcula la marca de mora de todos los clientes con créditos activos.</p>
+            <div className="w-56"><BotonAccion accion={actualizarMorosos} etiqueta="Actualizar morosos" variante="secundario" /></div>
+          </div>
+        )}
+      </Exportaciones>
 
       <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <input type="hidden" name="estado" value={estado} />

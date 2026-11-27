@@ -220,6 +220,27 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
           {estado.error && <p role="alert" className="text-sm text-terracota">{estado.error}</p>}
           <div className="flex items-center gap-4 border-t-[1.5px] border-tinta pt-5">
             <button className="boton" disabled={!plan || enviando}>{enviando ? "Guardando…" : "Guardar solicitud"}</button>
+            <button
+              type="button"
+              className="boton-sec"
+              disabled={!plan || !linea || !cliente}
+              onClick={(e) => {
+                const fd = new FormData(e.currentTarget.form!);
+                const q = new URLSearchParams({
+                  linea: String(linea!.id),
+                  monto: String(montoN),
+                  plazo: String(plazoN),
+                  tipo: cliente!.tipo,
+                  id: cliente!.id,
+                  banco: String(fd.get("banco") ?? 0),
+                  cuenta: String(fd.get("cuenta") ?? ""),
+                  tipo_cuenta: String(fd.get("tipo_cuenta") ?? 0),
+                });
+                window.open(`/panel/solicitudes/previsualizacion?${q}`, "_blank", "noopener");
+              }}
+            >
+              Previsualizar PDF
+            </button>
             <p className="text-xs text-tinta-3">Queda en estado Pendiente para su aprobación.</p>
           </div>
         </form>

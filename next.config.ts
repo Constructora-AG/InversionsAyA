@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // El servidor MCP llama /api/v2/ con barra final y no sigue redirecciones.
   skipTrailingSlashRedirect: true,
+  // Importaciones de Excel (Vercel limita cada petición a 4,5 MB).
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [
       {

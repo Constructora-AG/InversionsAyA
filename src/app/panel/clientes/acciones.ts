@@ -104,7 +104,7 @@ export async function importarClientes(_prev: EstadoImportacion, form: FormData)
 
   let hoja: Awaited<ReturnType<typeof leerExcel>>;
   try {
-    hoja = await leerExcel(form.get("archivo") as File);
+    hoja = await leerExcel(form.get("archivo") as File, 3.5 * 1024 * 1024); // Vercel: 4,5 MB por petición
   } catch (e) {
     return { error: (e as Error).message };
   }

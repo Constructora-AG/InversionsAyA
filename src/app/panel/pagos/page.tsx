@@ -4,6 +4,7 @@ import { exigirUsuario } from "@/lib/auth/usuario";
 import { db } from "@/lib/db";
 import { cop, fecha, hoyBogota } from "@/lib/formato";
 import { Encabezado, Paginacion, Vacio } from "@/components/ui";
+import { Exportaciones, FormularioExportar } from "../creditos/_compartido/FormularioExportar";
 
 export const metadata: Metadata = { title: "Pagos" };
 const POR_PAGINA = 100;
@@ -14,7 +15,7 @@ interface Pago {
 }
 
 export default async function Pagos({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; q?: string; pagina?: string }> }) {
-  await exigirUsuario("pago_ver");
+  const u = await exigirUsuario("pago_ver");
   const sp = await searchParams;
   const hoy = hoyBogota();
   const inicioMes = hoy.slice(0, 8) + "01";
@@ -55,9 +56,15 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <>
-      <Encabezado rotulo="Cartera" titulo="Pagos">
+      <Encabezado rotulo="Cartera" titulo="Pagos" acciones={u.puede("pago_nuevo") && <Link href="/panel/pagos/importar" className="boton">Importar pagos</Link>}>
         Recaudo registrado por fecha de pago. Por defecto, el mes en curso.
       </Encabezado>
+
+      <Exportaciones>
+        <FormularioExportar accion="/panel/pagos/exportar" titulo="Pagos por pagaduría y rango de fechas" fijos={{ tipo: "fechas" }} botones={[{ etiqueta: "Excel" }]} />
+        <FormularioExportar accion="/panel/pagos/exportar" titulo="Liquidación de la próxima cuota por pagaduría (para el descuento de nómina)" fijos={{ tipo: "liquidacion" }}
+          pagaduriaObligatoria conFechas={false} botones={[{ etiqueta: "Excel" }]} />
+      </Exportaciones>
 
       <form className="mb-8 flex flex-wrap items-end gap-3" role="search">
         <label>

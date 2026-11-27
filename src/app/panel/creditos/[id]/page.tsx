@@ -7,8 +7,10 @@ import type { CobroSeguro } from "@/lib/finanzas/motor";
 import { COBRO_SEGURO, cop, ESTADOS_CREDITO, fecha, hoyBogota, pct, PERIODICIDAD, TIPOS_CUENTA } from "@/lib/formato";
 import { Aviso, Dato, Encabezado, Sello } from "@/components/ui";
 import { BotonAccion } from "@/components/BotonAccion";
-import { desembolsar, marcarDocumentosRecibidos } from "./acciones";
+import { desembolsar, eliminarPago, marcarDocumentosRecibidos } from "./acciones";
+import { datosRecalculo } from "./datos";
 import { FormularioPago } from "./FormularioPago";
+import { FormularioRecalculo } from "./FormularioRecalculo";
 
 export const metadata: Metadata = { title: "Crédito" };
 
@@ -46,6 +48,10 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
   const ultimoPago = filasPagos.at(-1);
   const pagado = filasPagos.reduce((a, p) => a + Number(p.amortizacion_cuota), 0);
   const unidad = c.periodicidad === 0 ? "quincenas" : "meses";
+  const puedeRecalcular = u.puede("credito_desembolso") && c.estado >= 2 && c.estado !== 6;
+  const recalculo = puedeRecalcular ? await datosRecalculo(id) : null;
+  const verPagos = u.puede("pago_ver") || u.puede("credito_ver");
+  const base = `/panel/creditos/${c.consecutivo}`;
 
   return (
     <>
@@ -64,6 +70,30 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
       >
         {c.tipo_cliente} {c.id_cliente} · {c.pagaduria}
       </Encabezado>
+
+      <nav aria-label="Documentos del crédito" className="-mt-4 mb-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <span className="rotulo">Documentos</span>
+        <a className="enlace" href={`/panel/solicitudes/${c.solicitud}/pdf`} target="_blank" rel="noopener">Solicitud y plan (PDF)</a>
+        <a className="enlace" href={`/panel/solicitudes/${c.solicitud}/xlsx`}>Plan (Excel)</a>
+        {filasPagos.length > 0 && verPagos && (
+          <>
+            <a className="enlace" href={`${base}/pagos-pdf`} target="_blank" rel="noopener">Pagos (PDF)</a>
+            <a className="enlace" href={`${base}/pagos-xlsx`}>Pagos (Excel)</a>
+            <a className="enlace" href={`${base}/proyeccion`} target="_blank" rel="noopener">Proyección (PDF)</a>
+            <a className="enlace" href={`${base}/proyeccion-xlsx`}>Proyección (Excel)</a>
+          </>
+        )}
+        {c.estado === 5 && <a className="enlace" href={`${base}/paz-y-salvo`} target="_blank" rel="noopener">Paz y salvo (PDF)</a>}
+        {activo && filasPagos.length > 0 && verPagos && (
+          <form action={`${base}/liquidacion`} method="get" target="_blank" className="flex items-center gap-2">
+            <label className="flex items-center gap-2">
+              <span className="text-tinta-3">Liquidación al</span>
+              <input type="date" name="fecha" defaultValue={hoyBogota()} required className="campo !w-auto !py-1 text-sm" />
+            </label>
+            <button className="boton-sec !py-1">PDF</button>
+          </form>
+        )}
+      </nav>
 
       <div className="grid gap-10 xl:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-12">
@@ -113,10 +143,11 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                       <th className="num">Seguro</th>
                       <th className="num">Capital</th>
                       <th className="num">Saldo</th>
+                      <th><span className="sr-only">Acciones</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filasPagos.map((p) => (
+                    {filasPagos.map((p, i) => (
                       <tr key={p.id}>
                         <td className="text-xs">{p.periodo === 0 ? <span className="rotulo">Desembolso</span> : p.periodo}</td>
                         <td>{fecha(p.fecha)}</td>
@@ -125,6 +156,21 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                         <td className="num">{p.periodo === 0 ? "—" : cop(p.seguro)}</td>
                         <td className="num">{p.periodo === 0 ? "—" : cop(p.capital)}</td>
                         <td className="num font-semibold">{cop(p.saldo)}</td>
+                        <td className="whitespace-nowrap text-xs">
+                          {p.periodo > 0 && verPagos && (
+                            <a className="enlace" href={`/panel/pagos/${p.id}/comprobante`} target="_blank" rel="noopener">Comprobante</a>
+                          )}
+                          {p.periodo > 0 && i === filasPagos.length - 1 && u.puede("pago_nuevo") && (
+                            <div className="mt-2 w-40">
+                              <BotonAccion
+                                accion={eliminarPago.bind(null, c.consecutivo, p.id)}
+                                etiqueta="Eliminar pago"
+                                variante="peligro"
+                                confirmar={`¿Eliminar el pago de la cuota ${p.periodo} por ${cop(p.amortizacion_cuota)}? El saldo vuelve a ${cop(filasPagos[i - 1]?.saldo ?? 0)}.`}
+                              />
+                            </div>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -203,6 +249,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
             </div>
           ) : activo && ultimoPago && u.puede("pago_nuevo") ? (
             <FormularioPago
+              key={ultimoPago.id}
               credito={c.consecutivo}
               saldoAnterior={Number(ultimoPago.saldo)}
               periodoAnterior={ultimoPago.periodo}
@@ -221,6 +268,11 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                   ? `No se registran pagos en estado «${est?.nombre}».`
                   : "Su usuario no tiene permiso para registrar pagos."}
             </Aviso>
+          )}
+          {recalculo && recalculo.pagos.length > 0 && (
+            <div className="mt-6">
+              <FormularioRecalculo key={`${ultimoPago?.id}-${c.valor_cuota}`} credito={c.consecutivo} datos={recalculo} />
+            </div>
           )}
         </aside>
       </div>
