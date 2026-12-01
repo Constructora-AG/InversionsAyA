@@ -1,7 +1,7 @@
 /**
  * Prueba de ESCRITURA del frente de cartera contra la base real. Solo corre con ESCRITURAS=1.
  * Respaldar antes y restaurar después con los scripts qa_respaldo.sql / qa_restaurar.sql.
- *   ESCRITURAS=1 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... pnpm vitest run --config tests/vitest.documentos.config.mts tests/escrituras.test.tsx
+ *   ESCRITURAS=1 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... pnpm vitest run tests/escrituras.test.tsx
  */
 import ExcelJS from "exceljs";
 import { describe, expect, it, vi } from "vitest";

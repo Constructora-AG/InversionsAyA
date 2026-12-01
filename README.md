@@ -31,8 +31,26 @@ Reescritura en Next.js del sistema PHP de **Inversiones y Soluciones A&A S.A.S.*
 ```bash
 pnpm install
 pnpm dev
-pnpm vitest run tests/validacion-bd.test.ts   # requiere SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY
 ```
+
+## Pruebas
+
+Configuración en `vitest.config.mts` (alias `@/` y `server-only` neutralizado).
+
+```bash
+pnpm test                    # sin base de datos (no lee .env); las pruebas con base se omiten
+pnpm test:watch              # lo mismo, en modo observación
+pnpm test:bd                 # carga .env y corre también las pruebas contra la base real
+pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
+```
+
+`pnpm test:bd` usa la base configurada en `.env` (producción):
+
+- `validacion-bd`, `recalculo-bd` y `documentos` solo leen.
+- `api-v2` **crea una API key temporal** y la borra al terminar.
+- `escrituras` **modifica datos** y solo corre con `ESCRITURAS=1`. Respaldar antes y restaurar después
+  (`qa_respaldo.sql` / `qa_restaurar.sql`):
+  `ESCRITURAS=1 pnpm test:bd tests/escrituras.test.tsx`
 
 ## Estado de la migración
 

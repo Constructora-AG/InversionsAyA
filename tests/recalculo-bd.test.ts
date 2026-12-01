@@ -4,7 +4,7 @@
  * lugar de la tasa por días). Reconstruye cada uno con los parámetros guardados
  * y compara el desglose de los pagos reescritos y la tabla de amortización.
  *
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... pnpm vitest run tests/recalculo-bd.test.ts
+ *   pnpm test:bd tests/recalculo-bd.test.ts
  */
 import { describe, expect, it } from "vitest";
 import { recalcularCredito } from "../src/lib/finanzas/recalculo";

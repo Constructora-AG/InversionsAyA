@@ -3,7 +3,7 @@
  * Recalcula cada solicitud y cada pago con el motor nuevo y compara con lo guardado.
  *
  * Requiere SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY (no se ejecuta en CI sin ellas).
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... pnpm vitest run tests/validacion-bd.test.ts
+ *   pnpm test:bd tests/validacion-bd.test.ts
  */
 import { describe, expect, it } from "vitest";
 import { generarPlan, registrarPago, type CobroSeguro } from "../src/lib/finanzas/motor";

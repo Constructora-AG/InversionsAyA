@@ -1,7 +1,7 @@
 /**
  * Prueba de humo de TODAS las rutas de documentos y exportaciones del frente de cartera,
  * llamando los route handlers con datos reales (solo lectura) y una sesión simulada.
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... pnpm vitest run --config tests/vitest.documentos.config.mts
+ *   pnpm test:bd tests/documentos.test.tsx
  */
 import ExcelJS from "exceljs";
 import { describe, expect, it, vi } from "vitest";
