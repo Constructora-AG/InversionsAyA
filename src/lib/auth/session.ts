@@ -45,15 +45,28 @@ export interface Sesion {
   usuario: string;
 }
 
+/**
+ * Tipo de cada token. Ambos se firman con la misma clave, así que el tipo es lo único
+ * que impide usar el token del paso MFA (solo contraseña) como sesión completa.
+ */
+type TipoToken = "sesion" | "mfa";
+
+/** Verifica la firma y exige el tipo de token esperado. */
+export async function leerToken(token: string | undefined, tipo: TipoToken): Promise<{ usuario: string } | null> {
+  const p = await verificarToken<{ usuario?: unknown; typ?: unknown }>(token);
+  if (!p || p.typ !== tipo || typeof p.usuario !== "string" || !p.usuario) return null;
+  return { usuario: p.usuario };
+}
+
 export async function crearSesion(usuario: string) {
   const jar = await cookies();
-  jar.set(COOKIE_SESION, await firmar({ usuario }, DURACION_SESION), opcionesCookie(DURACION_SESION));
+  jar.set(COOKIE_SESION, await firmar({ usuario, typ: "sesion" }, DURACION_SESION), opcionesCookie(DURACION_SESION));
   jar.delete(COOKIE_MFA);
 }
 
 export async function leerSesion(): Promise<Sesion | null> {
   const jar = await cookies();
-  return verificarToken<Sesion>(jar.get(COOKIE_SESION)?.value);
+  return leerToken(jar.get(COOKIE_SESION)?.value, "sesion");
 }
 
 export async function cerrarSesion() {
@@ -65,11 +78,10 @@ export async function cerrarSesion() {
 /** Paso intermedio: contraseña correcta, falta el código MFA. */
 export async function crearPendienteMfa(usuario: string) {
   const jar = await cookies();
-  jar.set(COOKIE_MFA, await firmar({ usuario, mfa: true }, DURACION_MFA), opcionesCookie(DURACION_MFA));
+  jar.set(COOKIE_MFA, await firmar({ usuario, typ: "mfa" }, DURACION_MFA), opcionesCookie(DURACION_MFA));
 }
 
 export async function leerPendienteMfa(): Promise<{ usuario: string } | null> {
   const jar = await cookies();
-  const p = await verificarToken<{ usuario: string; mfa?: boolean }>(jar.get(COOKIE_MFA)?.value);
-  return p?.mfa ? { usuario: p.usuario } : null;
+  return leerToken(jar.get(COOKIE_MFA)?.value, "mfa");
 }
