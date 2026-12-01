@@ -16,7 +16,7 @@ interface Pago {
   capital: number; seguro: number; saldo: number; cliente: string; tipo_cliente: string; id_cliente: string; pagaduria: string;
 }
 
-export default async function Pagos({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; q?: string; pagina?: string; empresa?: string }> }) {
+export default async function Pagos({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; q?: string; pagina?: string; empresa?: string; orden?: string }> }) {
   const u = await exigirUsuario("pago_ver");
   const sp = await searchParams;
   const hoy = hoyBogota();
@@ -29,12 +29,23 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   const empresas = await empresasConCreditos();
   const empresa = empresas.some((e) => e.clave === sp.empresa) ? sp.empresa! : "";
   const [tipoEmpresa, idEmpresa] = empresa.split("|");
+  // Por defecto del primer crédito al último; "desc" invierte la lista.
+  const descendente = sp.orden === "desc";
+
+  // Solo créditos vigentes: activos (estados 2-4) con saldo actual mayor a 0, igual que
+  // el filtro "Activos" de Créditos. Los que ya quedaron en 0 se ocultan con todos sus pagos.
+  let vigentesQ = db().from("v_creditos").select("consecutivo").in("estado", [2, 3, 4]).gt("saldo", 0);
+  if (empresa) vigentesQ = vigentesQ.eq("tipo_pagaduria", tipoEmpresa).eq("id_pagaduria", idEmpresa);
+  const { data: vigData, error: vigError } = await vigentesQ.limit(10000);
+  if (vigError) throw new Error(vigError.message);
+  const vigentes = (vigData ?? []).map((c) => Number(c.consecutivo));
 
   let consulta = db()
     .from("v_pagos")
     .select("id,credito,periodo,fecha,amortizacion_cuota,intereses,capital,seguro,saldo,cliente,tipo_cliente,id_cliente,pagaduria", { count: "exact" })
     .gt("periodo", 0)
     .gt("amortizacion_cuota", 0)
+    .in("credito", vigentes)
     .gte("fecha", desde)
     .lte("fecha", hasta);
   if (empresa) consulta = consulta.eq("tipo_pagaduria", tipoEmpresa).eq("id_pagaduria", idEmpresa);
@@ -44,13 +55,24 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     if (/^\d+$/.test(l)) f.push(`credito.eq.${l}`);
     consulta = consulta.or(f.join(","));
   }
-  const { data, count, error } = await consulta
-    // En orden de creación: del primer crédito desembolsado al último, y cada uno por cuota.
-    .order("credito", { ascending: true })
-    .order("periodo", { ascending: true })
-    .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
+  const { data, count, error } = vigentes.length === 0
+    ? { data: [], count: 0, error: null }
+    : await consulta
+        // En orden de creación: del primer crédito desembolsado al último, y cada uno por cuota
+        // (o al revés si se invirtió la lista).
+        .order("credito", { ascending: !descendente })
+        .order("periodo", { ascending: !descendente })
+        .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
   if (error) throw new Error(error.message);
   const filas = (data ?? []) as Pago[];
+
+  const base = new URLSearchParams({ desde, hasta, ...(empresa && { empresa }), ...(q && { q }), ...(descendente && { orden: "desc" }) });
+  const urlInvertida = (() => {
+    const p = new URLSearchParams(base);
+    if (descendente) p.delete("orden");
+    else p.set("orden", "desc");
+    return `?${p.toString()}`;
+  })();
 
   // Totales del período completo (no solo de la página)
   let totales = db()
@@ -58,16 +80,18 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     .select("amortizacion_cuota,intereses,capital,seguro")
     .gt("periodo", 0)
     .gt("amortizacion_cuota", 0)
+    .in("credito", vigentes)
     .gte("fecha", desde)
     .lte("fecha", hasta);
   if (empresa) totales = totales.eq("tipo_pagaduria", tipoEmpresa).eq("id_pagaduria", idEmpresa);
-  const { data: tot } = await totales.limit(10000);
+  const { data: tot } = vigentes.length === 0 ? { data: [] } : await totales.limit(10000);
   const suma = (k: "amortizacion_cuota" | "intereses" | "capital" | "seguro") => (tot ?? []).reduce((a, r) => a + Number(r[k]), 0);
 
   return (
     <>
       <Encabezado rotulo="Cartera" titulo="Pagos" acciones={u.puede("pago_nuevo") && <Link href="/panel/pagos/importar" className="boton">Importar pagos</Link>}>
-        Recaudo registrado en el rango de fechas, del primer crédito desembolsado al último. Por defecto, el mes en curso.
+        Recaudo de los créditos vigentes (con saldo) en el rango de fechas, del primer crédito desembolsado al último.
+        Los créditos con saldo en cero no se muestran. Por defecto, el mes en curso.
       </Encabezado>
 
       <Exportaciones>
@@ -98,7 +122,11 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           <span className="rotulo">Cliente, cédula o crédito</span>
           <input name="q" defaultValue={q} className="campo mt-1" />
         </label>
+        {descendente && <input type="hidden" name="orden" value="desc" />}
         <button className="boton-sec">Filtrar</button>
+        <Link href={urlInvertida} className="boton-sec" title="Invertir el orden de la lista">
+          {descendente ? "↑ Del primero al último" : "↓ Del último al primero"}
+        </Link>
       </form>
 
       {!q && (
@@ -111,7 +139,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
       )}
 
       {filas.length === 0 ? (
-        <Vacio>No hay pagos en ese rango.</Vacio>
+        <Vacio>No hay pagos de créditos vigentes en ese rango.</Vacio>
       ) : (
         <div className="overflow-x-auto">
           <table className="tabla">
@@ -147,7 +175,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           </table>
         </div>
       )}
-      <Paginacion pagina={pagina} total={count ?? 0} porPagina={POR_PAGINA} base={new URLSearchParams({ desde, hasta, ...(empresa && { empresa }), ...(q && { q }) })} />
+      <Paginacion pagina={pagina} total={count ?? 0} porPagina={POR_PAGINA} base={base} />
     </>
   );
 }
