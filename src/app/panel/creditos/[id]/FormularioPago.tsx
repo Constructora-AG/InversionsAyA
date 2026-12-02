@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { registrarPago, type CobroSeguro } from "@/lib/finanzas/motor";
+import { diasEntre, registrarPago, tasaParaDias, type CobroSeguro } from "@/lib/finanzas/motor";
+import { valorParaCancelar } from "@/lib/finanzas/proyeccion";
 import { cop } from "@/lib/formato";
 import { registrarPagoAccion, type EstadoPago } from "./acciones";
 
@@ -28,6 +29,20 @@ export function FormularioPago(p: Props) {
   const [estado, enviar, enviando] = useActionState<EstadoPago, FormData>(accion, {});
   const [fecha, setFecha] = useState(p.hoy);
   const [valor, setValor] = useState(String(Math.round(p.cuotaSugerida)));
+  const [verSaldo, setVerSaldo] = useState(false);
+
+  /** Saldo para cancelar a la fecha elegida: capital pendiente + intereses causados
+   *  por los días corridos desde el último pago (sin intereses de cuotas futuras). */
+  const saldoHoy = useMemo(() => {
+    if (!fecha || fecha < p.fechaUltimoPago) return null;
+    const dias = diasEntre(p.fechaUltimoPago, fecha);
+    const intereses = p.saldoAnterior * tasaParaDias(p.interesEA / 100, dias);
+    const seguro = p.cobroSeguro === 0 ? (p.saldoAnterior * p.seguro) / 1_000_000 : 0;
+    const total = valorParaCancelar({
+      saldo: p.saldoAnterior, fechaUltimoPago: p.fechaUltimoPago, fecha, interesEA: p.interesEA, cobroSeguro: p.cobroSeguro, seguro: p.seguro,
+    });
+    return { dias, intereses, seguro, total };
+  }, [fecha, p]);
 
   const vista = useMemo(
     () =>
@@ -89,6 +104,37 @@ export function FormularioPago(p: Props) {
           <dd className="col-span-2 text-xs text-terracota">{vista.mensaje}</dd>
         )}
       </dl>
+
+      <div className="mt-5 border-t border-filete pt-4">
+        <button type="button" className="boton-sec w-full justify-center" onClick={() => setVerSaldo((v) => !v)} aria-expanded={verSaldo}>
+          Calcular saldo
+        </button>
+        {verSaldo &&
+          (saldoHoy ? (
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <dt className="text-tinta-3">Saldo de capital</dt>
+              <dd className="text-right tabular-nums">{cop(p.saldoAnterior)}</dd>
+              <dt className="text-tinta-3">Intereses al {fecha} ({saldoHoy.dias} días)</dt>
+              <dd className="text-right tabular-nums">{cop(saldoHoy.intereses)}</dd>
+              {saldoHoy.seguro > 0 && (
+                <>
+                  <dt className="text-tinta-3">Seguro</dt>
+                  <dd className="text-right tabular-nums">{cop(saldoHoy.seguro)}</dd>
+                </>
+              )}
+              <dt className="font-semibold">Saldo total a la fecha</dt>
+              <dd className="text-right font-semibold tabular-nums">{cop(saldoHoy.total)}</dd>
+              <dd className="col-span-2 text-xs text-tinta-3">
+                Incluye solo los intereses causados hasta la fecha del pago; no incluye intereses de cuotas futuras.{" "}
+                <button type="button" className="underline" onClick={() => setValor(String(saldoHoy.total))}>
+                  Usar como valor pagado
+                </button>
+              </dd>
+            </dl>
+          ) : (
+            <p className="mt-3 text-xs text-terracota">Elija una fecha igual o posterior al último pago ({p.fechaUltimoPago}).</p>
+          ))}
+      </div>
 
       {estado.error && <p role="alert" className="mt-4 text-sm text-terracota">{estado.error}</p>}
       {estado.ok && <p role="status" className="mt-4 text-sm text-verde">{estado.mensaje}</p>}
