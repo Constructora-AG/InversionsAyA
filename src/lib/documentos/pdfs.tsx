@@ -1,7 +1,7 @@
 import "server-only";
-import { Document } from "@react-pdf/renderer";
+import { Document, Image, Page, StyleSheet } from "@react-pdf/renderer";
 import type { Empresa } from "@/lib/empresa";
-import { DatoPdf, e, Hoja, TablaPdf, Text, View } from "@/lib/pdf/base";
+import { DatoPdf, e, Hoja, LOGO, TablaPdf, Text, View } from "@/lib/pdf/base";
 import { cop, fecha, pct, PERIODICIDAD, TIPOS_CUENTA } from "@/lib/formato";
 import type { FilaProyeccion } from "@/lib/finanzas/proyeccion";
 
@@ -193,27 +193,140 @@ export function PagosCreditoPdf({ empresa, d, pagos, usuario }: { empresa: Empre
   );
 }
 
-/** Liquidación para terminación a una fecha (vistas/creditos.php → ExportacionPagoTotal). */
+/** Liquidación para terminación a una fecha (vistas/creditos.php → ExportacionPagoTotal).
+ *  Diseño del documento original: banda roja con el título, recuadros de cliente y
+ *  pagaduría, tarjetas con el valor a pagar y el historial de pagos del crédito. */
+const LQ = { rojo: "#c4211c", oro: "#c9a449", gris: "#f2f2f4", gris2: "#e9e9ec", texto: "#333333", suave: "#6b6b6b" };
+const lq = StyleSheet.create({
+  pagina: { paddingTop: 28, paddingBottom: 46, paddingHorizontal: 30, fontSize: 9, fontFamily: "Helvetica", color: LQ.texto },
+  cab: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  logo: { width: 58, height: 58 },
+  empresa: { fontSize: 11, fontFamily: "Helvetica-Bold", textAlign: "right" },
+  empresaDato: { fontSize: 7, color: LQ.suave, textAlign: "right", marginTop: 2 },
+  banda: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: LQ.rojo, color: "#ffffff", paddingVertical: 8, paddingHorizontal: 12, borderBottomWidth: 2.5, borderBottomColor: LQ.oro },
+  bandaTitulo: { fontSize: 11.5, fontFamily: "Helvetica-Bold" },
+  bandaFecha: { fontSize: 9 },
+  partes: { flexDirection: "row", backgroundColor: LQ.gris, marginTop: 12, borderLeftWidth: 3, borderLeftColor: LQ.oro },
+  parte: { width: "50%", paddingVertical: 8, paddingHorizontal: 12 },
+  separador: { borderLeftWidth: 0.6, borderLeftColor: "#cccccc" },
+  rotulo: { fontSize: 6.5, fontFamily: "Helvetica-Bold", color: LQ.rojo, textTransform: "uppercase", marginBottom: 4 },
+  nombre: { fontSize: 9.5, fontFamily: "Helvetica-Bold", marginBottom: 3 },
+  dato: { fontSize: 8, marginTop: 2 },
+  tarjetas: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
+  tarjeta: { width: "31.5%", backgroundColor: LQ.gris2, borderTopWidth: 3, borderTopColor: LQ.oro, paddingVertical: 6, paddingHorizontal: 9 },
+  tarjetaRoja: { backgroundColor: LQ.rojo, borderTopColor: LQ.rojo, color: "#ffffff" },
+  tarjetaRotulo: { fontSize: 6.5, textTransform: "uppercase" },
+  tarjetaValor: { fontSize: 12, fontFamily: "Helvetica-Bold", marginTop: 3 },
+  resumen: { fontSize: 7, color: LQ.suave, marginTop: 4 },
+  nota: { fontSize: 7, color: LQ.suave, marginTop: 4, lineHeight: 1.35 },
+  seccion: { fontSize: 10, fontFamily: "Helvetica-Bold", marginTop: 10, marginBottom: 5 },
+  filaCab: { flexDirection: "row", backgroundColor: LQ.rojo, color: "#ffffff", paddingVertical: 4 },
+  th: { fontSize: 7, fontFamily: "Helvetica-Bold", paddingHorizontal: 4 },
+  fila: { flexDirection: "row", paddingVertical: 4 },
+  filaPar: { backgroundColor: "#f7f7f8" },
+  filaTotal: { flexDirection: "row", paddingVertical: 4, borderTopWidth: 1, borderTopColor: LQ.texto, fontFamily: "Helvetica-Bold" },
+  td: { fontSize: 7.8, paddingHorizontal: 4 },
+  pie: { position: "absolute", bottom: 18, left: 30, right: 30, flexDirection: "row", justifyContent: "space-between", fontSize: 7, color: LQ.suave, borderTopWidth: 0.5, borderTopColor: "#cccccc", paddingTop: 4 },
+});
+
 export function LiquidacionPdf({ empresa, d, pagos, fechaLiquidacion, valorAPagar, usuario }: {
   empresa: Empresa; d: DatosCreditoDoc; pagos: PagoDoc[]; fechaLiquidacion: string; valorAPagar: number; usuario: string;
 }) {
   const cuotas = pagos.filter((p) => p.periodo > 0);
+  const suma = (k: keyof PagoDoc) => cuotas.reduce((a, p) => a + Number(p[k]), 0);
+  const conSeguro = cuotas.some((p) => Number(p.seguro) > 0);
+  const columnas: { titulo: string; ancho: number; derecha?: boolean; valor: (r: PagoDoc) => string; total?: string }[] = [
+    { titulo: "Fecha", ancho: 1.3, valor: (r) => f(r.fecha), total: "Totales" },
+    { titulo: "T. Int.", ancho: 0.9, derecha: true, valor: (r) => pct(Number(r.interes) * 100) },
+    { titulo: "P.", ancho: 0.6, derecha: true, valor: (r) => String(r.periodo) },
+    { titulo: "Interés", ancho: 1.6, derecha: true, valor: (r) => cop(r.intereses), total: cop(suma("intereses")) },
+    ...(conSeguro ? [{ titulo: "Seguro", ancho: 1.4, derecha: true, valor: (r: PagoDoc) => cop(r.seguro), total: cop(suma("seguro")) }] : []),
+    { titulo: "Capital", ancho: 1.6, derecha: true, valor: (r) => cop(r.capital), total: cop(suma("capital")) },
+    { titulo: "A. Cuota", ancho: 1.6, derecha: true, valor: (r) => cop(r.amortizacion_cuota), total: cop(suma("amortizacion_cuota")) },
+    { titulo: "Saldo", ancho: 1.7, derecha: true, valor: (r) => cop(r.saldo) },
+  ];
+  const datosEmpresa = [
+    [empresa.nit, empresa.direccion].filter(Boolean).join(" · "),
+    [empresa.telefono && !/^9+0*$/.test(empresa.telefono) ? empresa.telefono : "", empresa.email, empresa.pagina_web].filter(Boolean).join(" · "),
+  ].filter(Boolean);
+  const alinear = (c: { derecha?: boolean }) => ({ textAlign: c.derecha ? ("right" as const) : ("left" as const) });
+
   return (
     <Document title={`Liquidación crédito ${d.consecutivo}`}>
-      <Hoja empresa={empresa} titulo={`LIQUIDACIÓN PARA TERMINACIÓN · CRÉDITO N.º ${d.consecutivo}`} subtitulo={`Fecha estimada: ${f(fechaLiquidacion)}`}>
-        <View style={[e.grilla, { borderWidth: 1, borderColor: "#1e5a45", padding: 8 }]}>
-          <DatoPdf rotulo="Valor a pagar estimado" valor={cop(valorAPagar)} ancho="34%" />
-          <DatoPdf rotulo="Monto desembolsado" valor={cop(d.monto_solicitado)} ancho="33%" />
-          <DatoPdf rotulo="Valor de la cuota" valor={cop(d.valor_cuota)} ancho="33%" />
+      <Page size="LETTER" style={lq.pagina}>
+        <View fixed>
+          <View style={lq.cab}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text */}
+            <Image src={LOGO} style={lq.logo} />
+            <View>
+              <Text style={lq.empresa}>{empresa.nombre}</Text>
+              {datosEmpresa.map((t) => <Text key={t} style={lq.empresaDato}>{t}</Text>)}
+            </View>
+          </View>
+          <View style={lq.banda}>
+            <Text style={lq.bandaTitulo}>LIQUIDACIÓN PARA TERMINACIÓN · CRÉDITO N.º {d.consecutivo}</Text>
+            <Text style={lq.bandaFecha}>Fecha estimada: {f(fechaLiquidacion)}</Text>
+          </View>
         </View>
-        <DatosCredito d={d} />
-        <Text style={e.parrafo}>
-          El valor a pagar incluye el saldo de capital al último pago más los intereses causados por los días transcurridos hasta la fecha estimada{d.cobro_seguro === 0 ? " y el seguro" : ""}. Si el pago se realiza en otra fecha, el valor cambia.
+
+        <View style={lq.partes}>
+          <View style={lq.parte}>
+            <Text style={lq.rotulo}>Cliente</Text>
+            <Text style={lq.nombre}>{d.cliente}</Text>
+            <Text style={lq.dato}>{d.tipo_cliente} {d.id_cliente}</Text>
+            <Text style={lq.dato}>Valor desembolsado: {cop(d.monto_solicitado)}</Text>
+            <Text style={lq.dato}>Fecha de desembolso: {f(d.fecha_desembolso)}</Text>
+          </View>
+          <View style={[lq.parte, lq.separador]}>
+            <Text style={lq.rotulo}>Pagaduría y línea</Text>
+            <Text style={lq.nombre}>{d.tipo_pagaduria} {d.id_pagaduria} · {d.pagaduria}</Text>
+            <Text style={lq.dato}>Línea: {d.linea}</Text>
+            <Text style={lq.dato}>Periodicidad: {PERIODICIDAD[d.periodicidad]} · {d.directo ? "Directo" : "Indirecto"}</Text>
+          </View>
+        </View>
+
+        <View style={lq.tarjetas}>
+          <View style={[lq.tarjeta, lq.tarjetaRoja]}>
+            <Text style={lq.tarjetaRotulo}>Valor a pagar estimado</Text>
+            <Text style={lq.tarjetaValor}>{cop(valorAPagar)}</Text>
+          </View>
+          <View style={lq.tarjeta}>
+            <Text style={[lq.tarjetaRotulo, { color: LQ.suave }]}>Monto desembolsado</Text>
+            <Text style={lq.tarjetaValor}>{cop(d.monto_solicitado)}</Text>
+          </View>
+          <View style={lq.tarjeta}>
+            <Text style={[lq.tarjetaRotulo, { color: LQ.suave }]}>Valor de la cuota</Text>
+            <Text style={lq.tarjetaValor}>{cop(d.valor_cuota)}</Text>
+          </View>
+        </View>
+        <Text style={lq.resumen}>
+          Interés: {pct(d.interes)}{d.directo ? "" : ` · Corretaje: ${pct(d.corretaje)}`} · Pagaré: {cop(d.valor_pagare)}
         </Text>
-        <Text style={e.seccion}>Pagos realizados · {PERIODICIDAD[d.periodicidad]}</Text>
-        <TablaPdf columnas={columnasPagos} filas={pagos} total={totalesPagos(cuotas)} />
-        <Text style={e.subtitulo}>Generado por: {usuario}</Text>
-      </Hoja>
+        <Text style={lq.resumen}>
+          T. Intereses: {cop(suma("intereses"))} · T. Capital: {cop(suma("capital"))} · T. Seguro: {cop(suma("seguro"))} · T. Cuotas: {cop(suma("amortizacion_cuota"))}
+        </Text>
+        <Text style={lq.nota}>
+          El valor a pagar es el saldo de capital después del último pago más los intereses causados por los días transcurridos hasta la fecha estimada{d.cobro_seguro === 0 ? " y el seguro" : ""}. No incluye intereses de cuotas futuras. Si el pago se hace en otra fecha, el valor cambia.
+        </Text>
+
+        <Text style={lq.seccion}>TABLA DE AMORTIZACIÓN · {PERIODICIDAD[d.periodicidad]}</Text>
+        <View style={lq.filaCab} fixed>
+          {columnas.map((c) => <Text key={c.titulo} style={[lq.th, { flex: c.ancho }, alinear(c)]}>{c.titulo}</Text>)}
+        </View>
+        {pagos.map((r, i) => (
+          <View key={r.periodo} style={i % 2 ? [lq.fila, lq.filaPar] : lq.fila} wrap={false}>
+            {columnas.map((c) => <Text key={c.titulo} style={[lq.td, { flex: c.ancho }, alinear(c)]}>{c.valor(r)}</Text>)}
+          </View>
+        ))}
+        <View style={lq.filaTotal} wrap={false}>
+          {columnas.map((c) => <Text key={c.titulo} style={[lq.td, { flex: c.ancho }, alinear(c)]}>{c.total ?? ""}</Text>)}
+        </View>
+
+        <View style={lq.pie} fixed>
+          <Text>Generado por: {usuario}</Text>
+          <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
+        </View>
+      </Page>
     </Document>
   );
 }

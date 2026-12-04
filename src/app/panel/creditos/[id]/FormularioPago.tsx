@@ -130,6 +130,11 @@ export function FormularioPago(p: Props) {
                   Usar como valor pagado
                 </button>
               </dd>
+              <dd className="col-span-2">
+                <a className="enlace text-sm" href={`/panel/creditos/${p.credito}/liquidacion?fecha=${fecha}`} target="_blank" rel="noopener">
+                  Descargar liquidación con historial de pagos (PDF)
+                </a>
+              </dd>
             </dl>
           ) : (
             <p className="mt-3 text-xs text-terracota">Elija una fecha igual o posterior al último pago ({p.fechaUltimoPago}).</p>
