@@ -3,13 +3,13 @@ import { db, ok } from "@/lib/db";
 import { obtenerEmpresa } from "@/lib/empresa";
 import { responderPdf } from "@/lib/pdf/base";
 import { SolicitudPdf } from "@/lib/documentos/pdfs";
-import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
+import { cargarBorrador } from "@/lib/documentos/borrador";
 import { hoyBogota } from "@/lib/formato";
 
 /**
  * Previsualización en PDF de una solicitud NUEVA, sin guardar (solicitudes.php · previsualizacion_pdf).
  * GET ?linea=ID&monto=N&plazo=N[&tipo=CC&id=CEDULA][&banco=&cuenta=&tipo_cuenta=]
- * Las condiciones salen de la línea en la base de datos; el plan se calcula aquí.
+ * Las condiciones salen de la línea en la base de datos; el plan se calcula en cargarBorrador().
  */
 export async function GET(req: Request) {
   const u = await usuarioActual();
@@ -17,24 +17,11 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const texto = (m: string, status = 400) => new Response(m, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 
-  const l = ok(
-    await db().from("lineas_creditos").select("*").eq("id", Number(q.get("linea"))).maybeSingle(),
-  ) as Record<string, number | string> | null;
-  if (!l) return texto("Seleccione una línea de crédito válida.");
-  const monto = Number(String(q.get("monto") ?? "").replace(/\D/g, ""));
-  const plazo = Number(q.get("plazo"));
-  if (!monto || monto < Number(l.minimo_prestamo) || monto > Number(l.maximo_prestamo)) return texto("El monto está fuera del rango de la línea de crédito.");
-  if (!Number.isInteger(plazo) || plazo < Number(l.plazo_minimo) || plazo > Number(l.plazo_maximo)) return texto("El plazo está fuera del rango de la línea de crédito.");
-
-  const plan = generarPlan({
-    monto, plazo, interesEA: Number(l.interes), corretaje: Number(l.corretaje), fianza: Number(l.fianza), seguro: Number(l.seguro),
-    cobroSeguro: Number(l.cobro_seguro) as CobroSeguro, mensual: Number(l.periodicidad) !== 0, corretajeAnual: Number(l.corretaje_anual) === 1,
-  });
-
-  // Cliente opcional: se puede simular antes de elegirlo.
+  const r = await cargarBorrador(q);
+  if (!r.ok) return texto(r.mensaje);
+  const { linea: l, monto, plan, cliente: c } = r.b;
   const tipo = q.get("tipo") ?? "";
   const id = q.get("id") ?? "";
-  const c = tipo && id ? (ok(await db().from("v_clientes").select("*").eq("tipo", tipo).eq("id", id).maybeSingle()) as Record<string, string | number> | null) : null;
   const banco = Number(q.get("banco") ?? 0);
   const nombreBanco = banco ? ((ok(await db().from("bancos").select("nombre").eq("id", banco).maybeSingle()) as { nombre: string } | null)?.nombre ?? null) : null;
 

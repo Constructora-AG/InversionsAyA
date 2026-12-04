@@ -209,6 +209,9 @@ importers:
       jose:
         specifier: ^6.2.18
         version: 6.2.18
+      jszip:
+        specifier: 3.10.2
+        version: 3.10.2
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@20.19.43)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

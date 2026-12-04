@@ -243,6 +243,29 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
             </button>
             <p className="text-xs text-tinta-3">Queda en estado Pendiente para su aprobación.</p>
           </div>
+
+          {plan && linea && cliente && (
+            <nav aria-label="Documentos para firmar" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <span className="rotulo">Documentos para firmar</span>
+              {([
+                ["pagare", "Pagaré y carta de instrucciones (Word)"],
+                ["contrato", "Contrato de libranza (Word)"],
+                ["libranza", "Libranza (Excel)"],
+              ] as const).map(([doc, etiqueta]) => (
+                <a
+                  key={doc}
+                  className="enlace"
+                  target="_blank"
+                  rel="noopener"
+                  href={`/panel/solicitudes/documentos?${new URLSearchParams({
+                    doc, linea: String(linea.id), monto: String(montoN), plazo: String(plazoN), tipo: cliente.tipo, id: cliente.id,
+                  })}`}
+                >
+                  {etiqueta}
+                </a>
+              ))}
+            </nav>
+          )}
         </form>
       )}
     </div>

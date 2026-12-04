@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   // Librerías de Node que no deben empaquetarse (PDF, Excel, correo).
   serverExternalPackages: ["@react-pdf/renderer", "exceljs", "nodemailer"],
+  // Plantillas de Word y Excel de los documentos para firmar: se leen del disco en tiempo de ejecución.
+  outputFileTracingIncludes: {
+    "/panel/solicitudes/documentos": ["src/lib/documentos/plantillas/**/*"],
+  },
   poweredByHeader: false,
   // El servidor MCP llama /api/v2/ con barra final y no sigue redirecciones.
   skipTrailingSlashRedirect: true,
