@@ -5,6 +5,8 @@ import { db, ok } from "@/lib/db";
 import { num } from "@/lib/formato";
 import { rutaClave } from "@/lib/maestros/consultas";
 import { Aviso, Encabezado, Sello, Vacio } from "@/components/ui";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Pagadurías" };
 
@@ -43,13 +45,13 @@ export default async function Pagadurias({ searchParams }: { searchParams: Promi
 
       {sp.ok && <div className="mb-6"><Aviso tono="verde">{sp.ok}</Aviso></div>}
 
-      <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
+      <Form action="/panel/pagadurias" className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <label className="min-w-64 flex-1">
           <span className="rotulo">Buscar</span>
           <input name="q" defaultValue={q} placeholder="Nombre, NIT o ciudad" className="campo mt-1" />
         </label>
-        <button className="boton-sec">Buscar</button>
-      </form>
+        <BotonFiltrar>Buscar</BotonFiltrar>
+      </Form>
 
       {filas.length === 0 ? (
         <Vacio>No hay pagadurías con esos criterios.</Vacio>

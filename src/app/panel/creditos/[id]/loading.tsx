@@ -1,11 +1,10 @@
+import { Barra } from "@/components/Esqueletos";
+
 /**
  * Esqueleto de la ficha del crédito: se muestra de inmediato al navegar mientras
  * llegan los datos de la base (Next.js envuelve page.tsx en un <Suspense>).
  * Imita la estructura de page.tsx para que la página no salte al cargar.
  */
-function Barra({ className = "" }: { className?: string }) {
-  return <span className={`block rounded-sm bg-papel-2 ${className}`} />;
-}
 
 export default function CargandoCredito() {
   return (

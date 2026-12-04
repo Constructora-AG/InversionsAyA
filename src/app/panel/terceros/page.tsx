@@ -4,6 +4,8 @@ import { exigirUsuario } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
 import { esRolTercero, ROLES_TERCERO, type RolTercero } from "@/lib/maestros/terceros";
 import { Aviso, Encabezado, Sello, Vacio } from "@/components/ui";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Terceros" };
 
@@ -55,14 +57,14 @@ export default async function Terceros({ searchParams }: { searchParams: Promise
         ))}
       </nav>
 
-      <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
+      <Form action="/panel/terceros" className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <input type="hidden" name="rol" value={rol} />
         <label className="min-w-64 flex-1">
           <span className="rotulo">Buscar en {info.plural.toLowerCase()}</span>
           <input name="q" defaultValue={sp.q} placeholder="Nombre o identificación" className="campo mt-1" />
         </label>
-        <button className="boton-sec">Buscar</button>
-      </form>
+        <BotonFiltrar>Buscar</BotonFiltrar>
+      </Form>
 
       <p className="mb-4 text-xs text-tinta-3">{info.descripcion}</p>
 

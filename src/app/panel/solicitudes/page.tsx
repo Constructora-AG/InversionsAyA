@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { cop, ESTADOS_SOLICITUD, fecha, PERIODICIDAD } from "@/lib/formato";
 import { Encabezado, Paginacion, Sello, Vacio } from "@/components/ui";
 import { Exportaciones, FormularioExportar } from "../creditos/_compartido/FormularioExportar";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Solicitudes" };
 const POR_PAGINA = 50;
@@ -57,14 +59,14 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
           botones={[{ etiqueta: "PDF", nombre: "formato", valor: "pdf" }, { etiqueta: "Excel", nombre: "formato", valor: "xlsx" }]} />
       </Exportaciones>
 
-      <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
+      <Form action="/panel/solicitudes" className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <input type="hidden" name="estado" value={filtro.id} />
         <label className="min-w-64 flex-1">
           <span className="rotulo">Buscar</span>
           <input name="q" defaultValue={q} placeholder="Cliente, cédula, pagaduría o número" className="campo mt-1" />
         </label>
-        <button className="boton-sec">Buscar</button>
-      </form>
+        <BotonFiltrar>Buscar</BotonFiltrar>
+      </Form>
 
       <nav aria-label="Filtrar por estado" className="mb-4 flex flex-wrap gap-1 border-b border-filete">
         {FILTROS.map((f) => (

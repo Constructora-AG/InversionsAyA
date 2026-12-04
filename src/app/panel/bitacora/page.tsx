@@ -4,6 +4,8 @@ import { db, ok } from "@/lib/db";
 import { fechaHoraBogota } from "@/lib/admin/comun";
 import { Encabezado, Paginacion, Vacio } from "@/components/ui";
 import { consultaBitacora, leerFiltros, type FilaLog } from "./consulta";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Bitácora" };
 const POR_PAGINA = 100;
@@ -39,7 +41,7 @@ export default async function Bitacora({ searchParams }: { searchParams: Promise
         Registro de las acciones realizadas en el sistema (hora de Colombia).
       </Encabezado>
 
-      <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
+      <Form action="/panel/bitacora" className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <label><span className="rotulo">Usuario</span>
           <select name="usuario" defaultValue={f.usuario ?? ""} className="campo mt-1"><option value="">Todos</option>{usuarios.map((u) => <option key={u}>{u}</option>)}</select>
         </label>
@@ -48,8 +50,8 @@ export default async function Bitacora({ searchParams }: { searchParams: Promise
         </label>
         <label><span className="rotulo">Desde</span><input type="date" name="desde" defaultValue={f.desde} className="campo mt-1" /></label>
         <label><span className="rotulo">Hasta</span><input type="date" name="hasta" defaultValue={f.hasta} className="campo mt-1" /></label>
-        <button className="boton-sec">Filtrar</button>
-      </form>
+        <BotonFiltrar>Filtrar</BotonFiltrar>
+      </Form>
 
       {filas.length === 0 ? (
         <Vacio>No hay registros con esos criterios.</Vacio>

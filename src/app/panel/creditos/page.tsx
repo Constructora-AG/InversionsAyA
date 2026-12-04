@@ -10,6 +10,8 @@ import { SelectAutoEnvio } from "@/components/SelectAutoEnvio";
 import { empresasConCreditos } from "@/lib/empresas-con-creditos";
 import { Exportaciones, FormularioExportar } from "./_compartido/FormularioExportar";
 import { actualizarMorosos } from "./[id]/acciones";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Créditos" };
 
@@ -125,7 +127,7 @@ export default async function Creditos({
         )}
       </Exportaciones>
 
-      <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
+      <Form action="/panel/creditos" className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <input type="hidden" name="estado" value={estado} />
         <label className="w-64">
           <span className="rotulo">Mes del crédito</span>
@@ -149,8 +151,8 @@ export default async function Creditos({
           <span className="rotulo">Buscar</span>
           <input name="q" defaultValue={q} placeholder="Cliente, cédula, pagaduría o número" className="campo mt-1" />
         </label>
-        <button className="boton-sec">Buscar</button>
-      </form>
+        <BotonFiltrar>Buscar</BotonFiltrar>
+      </Form>
 
       <nav aria-label="Filtrar por estado" className="mb-4 flex flex-wrap gap-1 border-b border-filete">
         {FILTROS.map((f) => {

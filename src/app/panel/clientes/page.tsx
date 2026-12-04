@@ -6,6 +6,8 @@ import { cop, fecha } from "@/lib/formato";
 import { pagaduriasOpciones, partirClave, rutaClave } from "@/lib/maestros/consultas";
 import { Aviso, Encabezado, Paginacion, Sello, Vacio } from "@/components/ui";
 import { BuscarClienteLista } from "./BuscarClienteLista";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Clientes" };
 const POR_PAGINA = 50;
@@ -77,7 +79,7 @@ export default async function Clientes({
 
       {sp.ok && <div className="mb-6"><Aviso tono="verde">{sp.ok}</Aviso></div>}
 
-      <form className="mb-6 flex flex-wrap items-end gap-3" role="search">
+      <Form action="/panel/clientes" className="mb-6 flex flex-wrap items-end gap-3" role="search">
         <input type="hidden" name="filtro" value={filtro} />
         <label className="min-w-56 flex-1">
           <span className="rotulo">Pagaduría</span>
@@ -91,8 +93,8 @@ export default async function Clientes({
         <div className="min-w-64 flex-1">
           <BuscarClienteLista inicial={q} />
         </div>
-        <button className="boton-sec">Buscar</button>
-      </form>
+        <BotonFiltrar>Buscar</BotonFiltrar>
+      </Form>
 
       <nav aria-label="Filtrar" className="mb-4 flex flex-wrap gap-1 border-b border-filete">
         {FILTROS.map((f) => (

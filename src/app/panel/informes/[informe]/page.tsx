@@ -5,6 +5,8 @@ import { exigirInformes, pagaduriasFiltro } from "@/lib/informes/datos";
 import { buscarInforme } from "@/lib/informes/catalogo";
 import { armarInforme, formatear, sumar, type Parametros, type TablaInforme } from "@/lib/informes/armado";
 import { Cifra, Encabezado, Vacio } from "@/components/ui";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Informe" };
 
@@ -88,7 +90,7 @@ export default async function Informe({ params, searchParams }: { params: Promis
       </Encabezado>
 
       {def.filtros.length > 0 && (
-        <form className="mb-8 flex flex-wrap items-end gap-3">
+        <Form action={`/panel/informes/${informe}`} className="mb-8 flex flex-wrap items-end gap-3">
           {def.filtros.includes("meses") && (
             <label>
               <span className="rotulo">Meses</span>
@@ -123,8 +125,8 @@ export default async function Informe({ params, searchParams }: { params: Promis
               </select>
             </label>
           )}
-          <button className="boton-sec">Aplicar</button>
-        </form>
+          <BotonFiltrar>Aplicar</BotonFiltrar>
+        </Form>
       )}
 
       {inf.cifras.length > 0 && (

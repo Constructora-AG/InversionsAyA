@@ -7,6 +7,8 @@ import { Encabezado, Paginacion, Vacio } from "@/components/ui";
 import { SelectAutoEnvio } from "@/components/SelectAutoEnvio";
 import { empresasConCreditos } from "@/lib/empresas-con-creditos";
 import { Exportaciones, FormularioExportar } from "../creditos/_compartido/FormularioExportar";
+import Form from "next/form";
+import { BotonFiltrar } from "@/components/BotonFiltrar";
 
 export const metadata: Metadata = { title: "Pagos" };
 const POR_PAGINA = 100;
@@ -100,7 +102,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           pagaduriaObligatoria conFechas={false} botones={[{ etiqueta: "Excel" }]} />
       </Exportaciones>
 
-      <form className="mb-8 flex flex-wrap items-end gap-3" role="search">
+      <Form action="/panel/pagos" className="mb-8 flex flex-wrap items-end gap-3" role="search">
         <label>
           <span className="rotulo">Desde</span>
           <input type="date" name="desde" defaultValue={desde} className="campo mt-1" />
@@ -123,11 +125,11 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           <input name="q" defaultValue={q} className="campo mt-1" />
         </label>
         {descendente && <input type="hidden" name="orden" value="desc" />}
-        <button className="boton-sec">Filtrar</button>
+        <BotonFiltrar>Filtrar</BotonFiltrar>
         <Link href={urlInvertida} className="boton-sec" title="Invertir el orden de la lista">
           {descendente ? "↑ Del primero al último" : "↓ Del último al primero"}
         </Link>
-      </form>
+      </Form>
 
       {!q && (
         <dl className="mb-8 grid grid-cols-2 gap-6 border-y-[1.5px] border-tinta py-4 sm:grid-cols-4">
