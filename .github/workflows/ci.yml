@@ -1,0 +1,63 @@
+# Verificación automática en cada push a main y en cada pull request:
+# tipos, lint, pruebas sin base de datos y compilación de producción.
+# No usa secretos: las pruebas que necesitan la base se omiten solas (ver vitest.config.mts)
+# y la compilación no requiere variables de entorno.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# En un pull request, un push nuevo cancela la verificación anterior.
+# En main no: cada commit debe quedar verificado, para saber cuál rompió algo.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    # Las tres versiones que permite "engines.node" en package.json: el equipo puede
+    # trabajar con cualquiera. Producción (Vercel) usa la más alta del rango: 26.
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      # Versión de pnpm: la de "packageManager" en package.json.
+      - uses: pnpm/action-setup@v6
+
+      # Para cambiar las versiones permitidas: engines.node en package.json, esta lista
+      # y @types/node (en la versión más antigua permitida).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Tipos
+        run: pnpm typecheck
+
+      # Las advertencias también fallan: si no, se acumulan sin que nadie las vea.
+      - name: Lint
+        run: pnpm lint --max-warnings 0
+
+      - name: Pruebas
+        run: pnpm test
+
+      # La compilación de producción se verifica con la versión de Vercel.
+      - name: Compilación
+        if: matrix.node == 26
+        run: pnpm build

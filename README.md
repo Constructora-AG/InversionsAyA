@@ -13,7 +13,7 @@ Reescritura en Next.js del sistema PHP de **Inversiones y Soluciones A&A S.A.S.*
 |---|---|
 | `src/lib/finanzas/motor.ts` | Motor financiero (plan de pagos, pagos). Traducción fiel del original. |
 | `src/lib/auth/` | Sesión firmada (cookie httpOnly, 2 h), contraseñas bcrypt+salt compatibles, TOTP. |
-| `src/app/(panel)/` | Pantallas del panel. |
+| `src/app/panel/` | Pantallas del panel. |
 | `supabase/migrations/` | Vistas y funciones transaccionales (aplicar en orden). |
 | `tests/validacion-bd.test.ts` | Recalcula los datos de producción con el motor y compara. |
 | `docs/HALLAZGOS.md` | Diferencias, decisiones y hallazgos de la migración. |
@@ -25,13 +25,24 @@ Reescritura en Next.js del sistema PHP de **Inversiones y Soluciones A&A S.A.S.*
 | `SUPABASE_URL` | URL del Supabase (API gateway). |
 | `SUPABASE_SERVICE_ROLE_KEY` | Llave de servidor. **Nunca** con prefijo `NEXT_PUBLIC_`. |
 | `SESSION_SECRET` | 32+ caracteres aleatorios para firmar la sesión. |
+| `CRON_SECRET` | Secreto de las tareas programadas (`/api/cron/*`). Sin él responden 401 y no se actualizan la mora ni la tasa de usura. |
+| `SMTP_PASSWORD` | Opcional. Contraseña del correo saliente; si existe, reemplaza la guardada en `configuracion`. |
+| `PORTAL_SOLICITUD_EN_LINEA` | Opcional. `0` desactiva la solicitud en línea del sitio público. |
 
 ## Desarrollo
+
+Funciona con **Node 22.12+, 24 o 26** (campo `engines` de `package.json`; las dependencias no admiten
+20, 23 ni 25). Vercel usa la más alta del rango (26) y el CI verifica las tres.
 
 ```bash
 pnpm install
 pnpm dev
+pnpm typecheck               # tipos (genera antes los tipos de rutas de Next)
+pnpm lint                    # ESLint
+pnpm build                   # compilación de producción
 ```
+
+Lo mismo corre el CI en cada push a `main` y en cada pull request, junto con `pnpm test`.
 
 ## Pruebas
 
@@ -54,9 +65,40 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
 
 ## Estado de la migración
 
-Hecho: ingreso (bcrypt+salt y MFA del sistema viejo), resumen, créditos, pagos, clientes, solicitudes,
-nueva solicitud, aprobación/rechazo/anulación, documentos recibidos, desembolso y registro de pagos.
+### Hecho
 
-Pendiente: informes, PDF (pagaré, comprobante, paz y salvo), importación/exportación Excel, recalcular
-crédito, maestros (pagadurías, líneas, terceros), administración (usuarios, roles, tasa de usura,
-configuración, bitácora), portal del cliente y API v2.
+- **Ingreso:** bcrypt+salt y MFA del sistema viejo.
+- **Cartera:** resumen, créditos, pagos, clientes y solicitudes; nueva solicitud, aprobación,
+  rechazo y anulación, documentos recibidos, desembolso, registro y eliminación de pagos, recálculo
+  de crédito y «Calcular saldo» a una fecha.
+- **Documentos:** PDF de solicitud y plan, pagos, proyección, liquidación para terminación con
+  historial de pagos, comprobante y paz y salvo; documentos para firmar de una solicitud nueva
+  (pagaré con carta de instrucciones, contrato de libranza y libranza), llenos desde las plantillas
+  de `src/lib/documentos/plantillas/`.
+- **Excel:** importación de clientes y pagos; exportaciones de créditos, cartera, pagos y solicitudes.
+- **Informes:** 11 informes de cartera, mora, proyección y resultados.
+- **Maestros:** pagadurías, líneas de crédito y terceros.
+- **Administración:** usuarios, roles, tasa de usura, configuración, bitácora, respaldos, API keys
+  y bloqueo del sistema.
+- **Sitio público:** simulador y solicitud en línea. **API v2** y tareas programadas (`api/cron`).
+- **Interfaz:** esqueletos de carga, filtros sin recarga completa y páginas de error y 404 en español.
+- **CI** (`.github/workflows/ci.yml`): tipos, lint, pruebas sin base y compilación en cada push a
+  `main` y en cada pull request.
+
+### Pendiente
+
+- **Documentos para firmar:**
+  - Consecutivo propio del pagaré y de la libranza: hoy el número queda en blanco.
+  - Domicilio y lugar de expedición de la cédula en la ficha del cliente: hoy también quedan en blanco.
+  - Generarlos también desde la solicitud guardada y desde el crédito.
+- **Regla de cierre por redondeo:** créditos pagados que siguen activos y en mora por saldos de
+  centavos (ver `docs/HALLAZGOS.md`). Falta la decisión de negocio.
+- **Ambiente de pruebas (staging):** hoy `pnpm test:bd` corre contra producción.
+- **Calidad:**
+  - Monitoreo de errores en producción.
+  - Tipos generados de la base (`supabase gen types`).
+  - Pruebas de los flujos completos en el navegador.
+- **Rendimiento:**
+  - Menos consultas en serie en la ficha del crédito.
+  - Revisar los índices de `pagos(credito, periodo)` y `tablas_amortizacion(solicitud, periodo)`.
+- **Seguridad del sistema PHP**, mientras siga activo: ver `docs/HALLAZGOS.md`.
