@@ -11,6 +11,7 @@ const borrador: Borrador = {
   linea: { periodicidad: 0, interes: 28.3 },
   monto: 600000,
   plazo: 6,
+  simulacion: null,
   plan: generarPlan({ monto: 600000, plazo: 6, interesEA: 28.3, corretaje: 0, fianza: 0, seguro: 0, cobroSeguro: 2, mensual: false, corretajeAnual: false }),
   cliente: { nombre: "Cliente De Prueba", tipo: "CC", id: "1234567", email: "cliente@ejemplo.com", direccion: "Calle 1 # 2-3", pagaduria: "PAGADURÍA & CÍA S.A.S." },
 };

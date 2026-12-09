@@ -75,6 +75,10 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   historial de pagos, comprobante y paz y salvo; documentos para firmar de una solicitud nueva
   (pagaré con carta de instrucciones, contrato de libranza y libranza), llenos desde las plantillas
   de `src/lib/documentos/plantillas/`.
+- **Cuotas extraordinarias:** simulación en «Nueva solicitud» (pantalla, PDF y Excel de la
+  previsualización; no se guardan con la solicitud) y abonos extraordinarios en créditos vivos. La
+  extraordinaria es una fila aparte, sin número: no reemplaza cuotas ni cambia su valor; el crédito
+  termina antes. En créditos vivos se recalculan solo las cuotas futuras, sin tocar los pagos.
 - **Excel:** importación de clientes y pagos; exportaciones de créditos, cartera, pagos y solicitudes.
 - **Informes:** 11 informes de cartera, mora, proyección y resultados.
 - **Maestros:** pagadurías, líneas de crédito y terceros.
@@ -91,6 +95,10 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   - Consecutivo propio del pagaré y de la libranza: hoy el número queda en blanco.
   - Domicilio y lugar de expedición de la cédula en la ficha del cliente: hoy también quedan en blanco.
   - Generarlos también desde la solicitud guardada y desde el crédito.
+- **Cuotas extraordinarias, parte que necesita cambios en la base:** guardar las pactadas con la
+  solicitud; que un abono no ocupe un número interno de período (hoy solo se oculta en la ficha del
+  crédito; cartera por edades, informes y exportaciones lo cuentan como cuota); guardar en `pagos` la
+  marca de abono (hoy queda en la bitácora).
 - **Regla de cierre por redondeo:** créditos pagados que siguen activos y en mora por saldos de
   centavos (ver `docs/HALLAZGOS.md`). Falta la decisión de negocio.
 - **Ambiente de pruebas (staging):** hoy `pnpm test:bd` corre contra producción.

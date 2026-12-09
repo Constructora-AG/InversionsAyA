@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
 import { registrarPago, type CobroSeguro } from "@/lib/finanzas/motor";
-import { recalcularCredito } from "@/lib/finanzas/recalculo";
+import { recalcularCredito, redondear2 } from "@/lib/finanzas/recalculo";
+import { proyectarTrasAbono } from "@/lib/finanzas/extraordinarias";
+import { accionAbono, idsAbonos } from "./abonos";
 import { hoyBogota } from "@/lib/formato";
 import { datosRecalculo } from "./datos";
 
@@ -115,6 +117,10 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
 
   const fechaPago = String(form.get("fecha") ?? "");
   const valor = aNumero(String(form.get("valor") ?? ""));
+  const extraordinario = form.get("extraordinario") === "1";
+  if (extraordinario && !u.puede("credito_desembolso")) {
+    return { error: "Su usuario no puede registrar abonos extraordinarios: cambian la cuota y el plazo del crédito (permiso de recálculo)." };
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaPago)) return { error: "Escriba una fecha válida." };
   if (fechaPago > hoyBogota()) return { error: "La fecha de pago no puede ser posterior a hoy." };
   if (!Number.isFinite(valor) || valor <= 0) return { error: "El valor a pagar debe ser un número mayor a cero." };
@@ -122,10 +128,15 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   const c = ok(
     await db()
       .from("creditos")
-      .select("consecutivo, estado, solicitudes(interes, cobro_seguro, seguro)")
+      .select("consecutivo, estado, solicitudes(interes, cobro_seguro, seguro, periodicidad, tiempo_meses, corretaje, fianza, valor_cuota, valor_corretaje, valor_fianza, valor_pagare, lineas_creditos(corretaje_anual))")
       .eq("consecutivo", credito)
       .maybeSingle(),
-  ) as { consecutivo: number; estado: number; solicitudes: { interes: number; cobro_seguro: number; seguro: number } } | null;
+  ) as {
+    consecutivo: number; estado: number;
+    solicitudes: DatosSolicitudAbono & {
+      periodicidad: number; tiempo_meses: number; valor_cuota: number; lineas_creditos: { corretaje_anual: number } | null;
+    };
+  } | null;
   if (!c) return { error: "El crédito no existe." };
   if (![2, 3, 4].includes(c.estado)) return { error: "Solo se registran pagos en créditos desembolsados y activos." };
 
@@ -146,7 +157,31 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   });
   if (!r.ok) return { error: r.mensaje };
 
-  const { error } = await db().rpc("registrar_pago", {
+  // Abono extraordinario: se valida ANTES de registrar el pago, para no dejarlo a medias.
+  const sol = c.solicitudes;
+  let proyeccion: ProyeccionAbono | null = null;
+  if (extraordinario && !r.terminado) {
+    if (Number(sol.lineas_creditos?.corretaje_anual) === 1) {
+      return { error: "Este crédito cobra corretaje anual: registre el pago sin marcarlo como extraordinario y use «Recalcular crédito»." };
+    }
+    const p = proyectarTrasAbono({
+      saldo: r.saldo, periodoAbono: r.periodo, cuotasPendientes: Number(sol.tiempo_meses) - ultimo.periodo, valorCuota: Number(sol.valor_cuota),
+      interesEA: Number(sol.interes), mensual: Number(sol.periodicidad) !== 0, seguro: Number(sol.seguro), cobroSeguro: Number(sol.cobro_seguro) as CobroSeguro,
+    });
+    if (!p.ok) return { error: p.mensaje };
+    proyeccion = p;
+  }
+
+  let abonosPrevios = 0;
+  if (!proyeccion) {
+    try {
+      abonosPrevios = (await idsAbonos(credito)).size;
+    } catch {
+      // Solo afecta el número que muestra el mensaje de confirmación.
+    }
+  }
+
+  const { data: idPago, error } = await db().rpc("registrar_pago", {
     p_credito: credito,
     p_periodo_anterior: ultimo.periodo,
     p_fecha: fechaPago,
@@ -165,10 +200,90 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   revalidatePath(`/panel/creditos/${credito}`);
   revalidatePath("/panel/creditos");
   revalidatePath("/panel");
+
+  if (proyeccion) {
+    // 1) Marca primero: si algo falla después, el pago ya se muestra como «Extraordinaria» y la numeración no se corre.
+    const marca = await db().rpc("guardar_log", {
+      p_usuario: u.usuario, p_modulo: "Pagos", p_accion: accionAbono(credito, Number(idPago)), p_extra: String(idPago),
+    });
+    if (marca.error) {
+      return {
+        error: `El pago quedó registrado como pago normal: no se pudo marcar como abono extraordinario (${marca.error.message}). Si debía ser un abono, elimínelo y regístrelo de nuevo.`,
+      };
+    }
+    // 2) Recálculo de las cuotas futuras.
+    let fallo: string | null;
+    try {
+      fallo = await aplicarAbonoExtraordinario(credito, r.periodo, proyeccion, sol, u.usuario);
+    } catch (e) {
+      fallo = e instanceof Error ? e.message : "error inesperado.";
+    }
+    if (fallo) {
+      return { error: `El abono extraordinario quedó registrado, pero no se pudieron recalcular las cuotas restantes: ${fallo} Use «Recalcular crédito».` };
+    }
+    const cuota = `$${Math.round(proyeccion.valorCuota).toLocaleString("es-CO")}`;
+    const sigue = Math.abs(proyeccion.valorCuota - Number(sol.valor_cuota)) < 1 ? "sigue en" : "queda en";
+    return { ok: true, mensaje: `Abono extraordinario registrado. La cuota ${sigue} ${cuota} y quedan ${proyeccion.cuotasRestantes} cuotas.` };
+  }
+  // Número de cuota visible: el período interno menos los abonos extraordinarios anteriores.
+  const numeroCuota = r.periodo - abonosPrevios;
   return {
     ok: true,
     mensaje: r.terminado
       ? "Pago registrado. El crédito quedó saldado y pasó a Terminado."
-      : `Pago de la cuota ${r.periodo} registrado.`,
+      : `Pago de la cuota ${numeroCuota} registrado.`,
   };
+}
+
+type ProyeccionAbono = Extract<ReturnType<typeof proyectarTrasAbono>, { ok: true }>;
+interface DatosSolicitudAbono {
+  interes: number; seguro: number; cobro_seguro: number; corretaje: number; fianza: number;
+  valor_corretaje: number; valor_fianza: number; valor_pagare: number;
+}
+
+/**
+ * Después de un abono extraordinario: reemplaza las cuotas futuras del plan y actualiza la cuota
+ * y el plazo de la solicitud con recalcular_credito, pero SIN tocar los pagos registrados
+ * (p_pagos vacío). Las filas ya pagadas del plan toman los valores reales de los pagos.
+ * La marca de «extraordinario» se escribe antes, en registrarPagoAccion.
+ */
+async function aplicarAbonoExtraordinario(
+  credito: number,
+  periodoAbono: number,
+  p: ProyeccionAbono,
+  sol: DatosSolicitudAbono,
+  usuario: string,
+): Promise<string | null> {
+  const pagos = ok(
+    await db().from("pagos").select("periodo, interes, intereses, capital, amortizacion_cuota, saldo, seguro").eq("credito", credito).order("periodo"),
+  ) as { periodo: number; interes: number; intereses: number; capital: number; amortizacion_cuota: number; saldo: number; seguro: number }[];
+  const pago0 = pagos.find((x) => x.periodo === 0);
+  if (!pago0) return "el crédito no tiene registro de desembolso.";
+
+  const tabla = [
+    ...pagos.filter((x) => x.periodo > 0).map((x) => ({
+      periodo: x.periodo, interes: Number(x.interes), intereses: Number(x.intereses), capital: Number(x.capital),
+      cuota: Number(x.amortizacion_cuota), saldo: Number(x.saldo), seguro: Number(x.seguro),
+    })),
+    ...p.filas.map((f) => ({
+      periodo: f.periodo, interes: f.interes, intereses: redondear2(f.intereses), capital: redondear2(f.capital),
+      cuota: redondear2(f.cuota), saldo: redondear2(f.saldo), seguro: redondear2(f.seguro),
+    })),
+  ];
+
+  const { error } = await db().rpc("recalcular_credito", {
+    p_credito: credito,
+    p_ultimo_periodo: periodoAbono,
+    p_pagare: Number(pago0.saldo),
+    p_tabla: tabla,
+    p_pagos: [],
+    p_sol: {
+      interes: Number(sol.interes), seguro: Number(sol.seguro), cobro_seguro: Number(sol.cobro_seguro), corretaje: Number(sol.corretaje),
+      fianza: Number(sol.fianza), valor_corretaje: Number(sol.valor_corretaje), valor_fianza: Number(sol.valor_fianza),
+      valor_pagare: Number(sol.valor_pagare), tiempo_meses: p.nuevoTiempo, valor_cuota: redondear2(p.valorCuota),
+    },
+    p_usuario: usuario,
+  });
+  if (error) return error.message;
+  return null;
 }

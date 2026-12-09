@@ -11,6 +11,7 @@ import { desembolsar, eliminarPago, marcarDocumentosRecibidos } from "./acciones
 import { datosRecalculo } from "./datos";
 import { FormularioPago } from "./FormularioPago";
 import { FormularioRecalculo } from "./FormularioRecalculo";
+import { idsAbonos, numerarCuotas } from "./abonos";
 
 export const metadata: Metadata = { title: "Crédito" };
 
@@ -18,7 +19,7 @@ interface Credito {
   consecutivo: number; solicitud: number; estado: number; fecha: string; fecha_desembolso: string | null;
   cliente: string; tipo_cliente: string; id_cliente: string; pagaduria: string; linea: string;
   monto_solicitado: number; valor_pagare: number; valor_cuota: number; tiempo_meses: number;
-  periodicidad: number; directo: number; interes: number; cobro_seguro: number; seguro: number;
+  periodicidad: number; directo: number; interes: number; cobro_seguro: number; seguro: number; linea_credito: number;
   saldo: number | null; fecha_ultimo_pago: string | null; periodo_ultimo_pago: number | null;
   dias_sin_pago: number | null; en_mora: boolean;
 }
@@ -33,15 +34,24 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
   const c = ok(await db().from("v_creditos").select("*").eq("consecutivo", id).maybeSingle()) as Credito | null;
   if (!c) notFound();
 
-  const [solicitud, plan, pagos] = await Promise.all([
+  const [solicitud, plan, pagos, lineaCredito] = await Promise.all([
     db().from("solicitudes").select("corretaje, fianza, valor_corretaje, valor_fianza, banco, cuenta, tipo_cuenta").eq("consecutivo", c.solicitud).maybeSingle(),
     db().from("tablas_amortizacion").select("periodo, intereses, capital, amortizacion_cuota, saldo, seguro").eq("solicitud", c.solicitud).order("periodo"),
     db().from("pagos").select("id, periodo, fecha, intereses, capital, seguro, amortizacion_cuota, saldo, interes").eq("credito", id).order("periodo"),
+    db().from("lineas_creditos").select("corretaje_anual").eq("id", c.linea_credito).maybeSingle(),
   ]);
   const s = ok(solicitud) as { corretaje: number; fianza: number; valor_corretaje: number; valor_fianza: number; banco: number; cuenta: string; tipo_cuenta: number } | null;
   const banco = s?.banco ? ((ok(await db().from("bancos").select("nombre").eq("id", s.banco).maybeSingle()) as { nombre: string } | null)?.nombre ?? null) : null;
   const filasPlan = ok(plan) as FilaPlan[];
   const filasPagos = ok(pagos) as Pago[];
+  const corretajeAnual = Number((ok(lineaCredito) as { corretaje_anual: number } | null)?.corretaje_anual) === 1;
+  // Abonos extraordinarios: fila aparte, sin número; las cuotas se numeran sin contarlos.
+  const abonos = await idsAbonos(id);
+  const numeroDePago = numerarCuotas(filasPagos, abonos);
+  const periodosAbono = new Set(filasPagos.filter((x) => abonos.has(x.id)).map((x) => x.periodo));
+  const numeroDePeriodo = (periodo: number) => periodo - [...periodosAbono].filter((x) => x < periodo).length;
+  const cuotasPagadas = Math.max(0, (c.periodo_ultimo_pago ?? 0) - periodosAbono.size);
+  const cuotasTotales = Number(c.tiempo_meses) - periodosAbono.size;
 
   const est = ESTADOS_CREDITO[c.estado];
   const activo = [2, 3, 4].includes(c.estado);
@@ -103,7 +113,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                 <span className="cifra text-2xl">{c.saldo !== null ? cop(c.saldo) : "—"}</span>
               </Dato>
               <Dato rotulo="Cuota" nota={PERIODICIDAD[c.periodicidad]}>{cop(c.valor_cuota)}</Dato>
-              <Dato rotulo="Avance" nota={`de ${c.tiempo_meses} ${unidad}`}>{c.periodo_ultimo_pago ?? 0} {(c.periodo_ultimo_pago ?? 0) === 1 ? "cuota pagada" : "cuotas pagadas"}</Dato>
+              <Dato rotulo="Avance" nota={`de ${cuotasTotales} ${unidad}${periodosAbono.size ? ` · ${periodosAbono.size} ${periodosAbono.size === 1 ? "abono" : "abonos"} extra` : ""}`}>{cuotasPagadas} {cuotasPagadas === 1 ? "cuota pagada" : "cuotas pagadas"}</Dato>
               <Dato rotulo="Total pagado">{cop(pagado)}</Dato>
               <Dato rotulo="Monto desembolsado">{cop(c.monto_solicitado)}</Dato>
               <Dato rotulo="Valor del pagaré">{cop(c.valor_pagare)}</Dato>
@@ -150,8 +160,10 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                   </thead>
                   <tbody>
                     {filasPagos.map((p, i) => p.periodo === 0 ? null : (
-                      <tr key={p.id}>
-                        <td className="text-xs">{p.periodo === 0 ? <span className="rotulo">Desembolso</span> : p.periodo}</td>
+                      <tr key={p.id} className={abonos.has(p.id) ? "bg-ocre-claro/60 font-semibold" : ""}>
+                        <td className={abonos.has(p.id) ? "border-l-4 border-ocre text-[0.6875rem] uppercase tracking-wide text-ocre" : "text-xs"}>
+                          {abonos.has(p.id) ? "Extraordinaria" : numeroDePago.get(p.id)}
+                        </td>
                         <td>{fecha(p.fecha)}</td>
                         <td className="num">{p.periodo === 0 ? "—" : cop(p.amortizacion_cuota)}</td>
                         <td className="num">{p.periodo === 0 ? "—" : cop(p.intereses)}</td>
@@ -168,7 +180,9 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                                 accion={eliminarPago.bind(null, c.consecutivo, p.id)}
                                 etiqueta="Eliminar pago"
                                 variante="peligro"
-                                confirmar={`¿Eliminar el pago de la cuota ${p.periodo} por ${cop(p.amortizacion_cuota)}? El saldo vuelve a ${cop(filasPagos[i - 1]?.saldo ?? 0)}.`}
+                                confirmar={abonos.has(p.id)
+                                  ? `¿Eliminar el abono extraordinario de ${cop(p.amortizacion_cuota)}? El saldo vuelve a ${cop(filasPagos[i - 1]?.saldo ?? 0)}. El plazo que se acortó NO vuelve solo: use «Recalcular crédito» después.`
+                                  : `¿Eliminar el pago de la cuota ${numeroDePago.get(p.id)} por ${cop(p.amortizacion_cuota)}? El saldo vuelve a ${cop(filasPagos[i - 1]?.saldo ?? 0)}.`}
                               />
                             </div>
                           )}
@@ -182,11 +196,14 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
           </section>
 
           <section aria-labelledby="t-plan">
-            <h2 id="t-plan" className="cifra mb-1 text-xl">Plan de pagos original</h2>
-            <p className="mb-4 text-xs text-tinta-3">Tabla de amortización calculada al originar la solicitud (sistema francés, cuota fija).</p>
+            <h2 id="t-plan" className="cifra mb-1 text-xl">Plan de pagos</h2>
+            <p className="mb-4 text-xs text-tinta-3">
+              Tabla de amortización calculada al originar la solicitud (sistema francés, cuota fija). Se actualiza si se recalcula el crédito
+              o se registra un abono extraordinario.
+            </p>
             <details className="group">
               <summary className="boton-sec cursor-pointer list-none">
-                <span className="group-open:hidden">Ver las {filasPlan.length - 1} cuotas</span>
+                <span className="group-open:hidden">Ver las {filasPlan.length - 1 - periodosAbono.size} cuotas</span>
                 <span className="hidden group-open:inline">Ocultar plan</span>
               </summary>
               <div className="mt-4 overflow-x-auto">
@@ -202,9 +219,18 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                     </tr>
                   </thead>
                   <tbody>
-                    {filasPlan.map((f) => (
+                    {filasPlan.map((f) => periodosAbono.has(f.periodo) ? (
+                      <tr key={f.periodo} className="bg-ocre-claro/60 font-semibold">
+                        <td className="border-l-4 border-ocre text-[0.6875rem] uppercase tracking-wide text-ocre">Extraordinaria</td>
+                        <td className="num">{cop(f.amortizacion_cuota)}</td>
+                        <td className="num">{cop(f.intereses)}</td>
+                        <td className="num">{cop(f.seguro)}</td>
+                        <td className="num">{cop(f.capital)}</td>
+                        <td className="num">{cop(f.saldo)}</td>
+                      </tr>
+                    ) : (
                       <tr key={f.periodo} className={ultimoPago && f.periodo <= ultimoPago.periodo && f.periodo > 0 ? "text-tinta-3" : ""}>
-                        <td>{f.periodo}</td>
+                        <td>{numeroDePeriodo(f.periodo)}</td>
                         <td className="num">{f.periodo === 0 ? "—" : cop(f.amortizacion_cuota)}</td>
                         <td className="num">{f.periodo === 0 ? "—" : cop(f.intereses)}</td>
                         <td className="num">{f.periodo === 0 ? "—" : cop(f.seguro)}</td>
@@ -261,6 +287,12 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
               seguro={Number(c.seguro)}
               cuotaSugerida={Math.min(Number(c.valor_cuota), Number(ultimoPago.saldo))}
               hoy={hoyBogota()}
+              abonosPrevios={periodosAbono.size}
+              valorCuota={Number(c.valor_cuota)}
+              tiempoMeses={Number(c.tiempo_meses)}
+              mensual={Number(c.periodicidad) !== 0}
+              corretajeAnual={corretajeAnual}
+              puedeAbonar={u.puede("credito_desembolso")}
             />
           ) : (
             <Aviso tono={c.estado === 5 ? "verde" : "ocre"}>

@@ -2,9 +2,11 @@
 
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
-import { COBRO_SEGURO, cop, pct, PERIODICIDAD } from "@/lib/formato";
+import { COBRO_SEGURO, cop, fecha, pct, PERIODICIDAD } from "@/lib/formato";
 import { buscarCliente, crearSolicitud, type ClienteEncontrado, type EstadoSolicitud } from "./acciones";
 import { BuscadorClientes } from "@/components/BuscadorClientes";
+import { simularPlanConExtraordinarias } from "@/lib/finanzas/extraordinarias";
+import { EditorExtraordinarias, extrasCompletas, parametrosExtras, type ExtraEditable } from "./EditorExtraordinarias";
 
 const soloDigitos = (s: string) => s.replace(/\D/g, "");
 const miles = (s: string) => (soloDigitos(s) ? Number(soloDigitos(s)).toLocaleString("es-CO") : "");
@@ -19,6 +21,8 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
   const [lineaId, setLineaId] = useState<number | null>(null);
   const [monto, setMonto] = useState("");
   const [plazo, setPlazo] = useState("");
+  const [primeraCuota, setPrimeraCuota] = useState("");
+  const [extras, setExtras] = useState<ExtraEditable[]>([]);
 
   const [estado, enviar, enviando] = useActionState<EstadoSolicitud, FormData>(crearSolicitud, {});
 
@@ -45,6 +49,42 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
       corretajeAnual: linea.corretaje_anual === 1,
     });
   }, [linea, validacion, montoN, plazoN]);
+
+  // Simulación con cuotas extraordinarias (no se guarda con la solicitud).
+  const simulacion = useMemo(() => {
+    const completas = extrasCompletas(extras);
+    if (!plan || !linea || !completas.length) return null;
+    if (!primeraCuota) return { ok: false as const, mensaje: "Escriba la fecha de la primera cuota para ubicar las extraordinarias." };
+    return simularPlanConExtraordinarias(
+      {
+        monto: montoN, plazo: plazoN, interesEA: linea.interes, corretaje: linea.corretaje, fianza: linea.fianza,
+        seguro: linea.seguro, cobroSeguro: linea.cobro_seguro as CobroSeguro, mensual: linea.periodicidad !== 0,
+        corretajeAnual: linea.corretaje_anual === 1,
+      },
+      primeraCuota,
+      completas,
+    );
+  }, [plan, linea, extras, primeraCuota, montoN, plazoN]);
+  const sim = simulacion?.ok ? simulacion.plan : null;
+  // Con extraordinarias inválidas la previsualización saldría sin ellas, como si las incluyera.
+  const simulacionInvalida = simulacion !== null && !simulacion.ok;
+
+  /** Parámetros comunes de la previsualización en PDF y Excel. */
+  function urlPrevisualizacion(ruta: string, form: HTMLFormElement) {
+    const fd = new FormData(form);
+    const q = new URLSearchParams([
+      ["linea", String(linea!.id)],
+      ["monto", String(montoN)],
+      ["plazo", String(plazoN)],
+      ["tipo", cliente!.tipo],
+      ["id", cliente!.id],
+      ["banco", String(fd.get("banco") ?? 0)],
+      ["cuenta", String(fd.get("cuenta") ?? "")],
+      ["tipo_cuenta", String(fd.get("tipo_cuenta") ?? 0)],
+      ...(sim ? parametrosExtras(primeraCuota, extras) : []),
+    ]);
+    return `${ruta}?${q}`;
+  }
 
   function buscar(tipoBuscado = tipo, idBuscado = identificacion) {
     setErrorBusqueda(null);
@@ -160,7 +200,63 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
                 <div><dt className="rotulo">Fianza</dt><dd className="cifra mt-1 text-2xl">{cop(plan.valorFianza)}</dd></div>
                 <div><dt className="rotulo">Total intereses</dt><dd className="cifra mt-1 text-2xl">{cop(plan.totalIntereses)}</dd></div>
               </dl>
+
+              <EditorExtraordinarias
+                mensual={linea!.periodicidad !== 0}
+                primera={primeraCuota}
+                alCambiarPrimera={setPrimeraCuota}
+                extras={extras}
+                alCambiarExtras={setExtras}
+              />
+              {simulacion && !simulacion.ok && <p role="alert" className="mb-4 text-sm text-terracota">{simulacion.mensaje}</p>}
+              {sim && (
+                <dl className="mb-5 grid grid-cols-2 gap-4 border-l-[3px] border-ocre bg-ocre-claro/40 px-4 py-3 text-sm sm:grid-cols-4">
+                  <div><dt className="rotulo">Cuotas con extraordinarias</dt><dd className="mt-1 font-semibold">{sim.cuotas} de {plazoN}</dd></div>
+                  <div><dt className="rotulo">Cuota</dt><dd className="mt-1 font-semibold">{cop(sim.valorCuota)} <span className="font-normal text-tinta-3">sin cambio</span></dd></div>
+                  <div><dt className="rotulo">Total extraordinarias</dt><dd className="mt-1 font-semibold">{cop(sim.totalExtraordinarias)}</dd></div>
+                  <div><dt className="rotulo">Intereses</dt><dd className="mt-1 font-semibold">{cop(sim.totalIntereses)} <span className="font-normal text-verde">(−{cop(plan.totalIntereses - sim.totalIntereses)})</span></dd></div>
+                </dl>
+              )}
+
               <div className="max-h-[26rem] overflow-auto border border-filete">
+                {sim ? (
+                  <table className="tabla">
+                    <thead className="sticky top-0 bg-papel">
+                      <tr>
+                        <th>Cuota</th>
+                        <th>Fecha</th>
+                        <th className="num">Valor</th>
+                        <th className="num">Intereses</th>
+                        <th className="num">Seguro</th>
+                        <th className="num">Capital</th>
+                        <th className="num">Saldo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sim.filas.map((f, i) => f.tipo === "extraordinaria" ? (
+                        <tr key={`e${i}`} className="bg-ocre-claro/60 font-semibold">
+                          <td className="text-xs uppercase tracking-wide text-ocre">Extraordinaria</td>
+                          <td>{fecha(f.fecha)}</td>
+                          <td className="num">{cop(f.cuota)}</td>
+                          <td className="num">—</td>
+                          <td className="num">—</td>
+                          <td className="num">{cop(f.capital)}</td>
+                          <td className="num">{cop(f.saldo)}</td>
+                        </tr>
+                      ) : (
+                        <tr key={`c${f.periodo}`}>
+                          <td>{f.periodo}</td>
+                          <td>{f.fecha ? fecha(f.fecha) : "—"}</td>
+                          <td className="num">{f.periodo ? cop(f.cuota) : "—"}</td>
+                          <td className="num">{f.periodo ? cop(f.intereses) : "—"}</td>
+                          <td className="num">{f.periodo ? cop(f.seguro) : "—"}</td>
+                          <td className="num">{f.periodo ? cop(f.capital) : "—"}</td>
+                          <td className="num">{cop(f.saldo)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
                 <table className="tabla">
                   <thead className="sticky top-0 bg-papel">
                     <tr>
@@ -185,6 +281,7 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
                     ))}
                   </tbody>
                 </table>
+                )}
               </div>
             </section>
           )}
@@ -223,23 +320,20 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
             <button
               type="button"
               className="boton-sec"
-              disabled={!plan || !linea || !cliente}
-              onClick={(e) => {
-                const fd = new FormData(e.currentTarget.form!);
-                const q = new URLSearchParams({
-                  linea: String(linea!.id),
-                  monto: String(montoN),
-                  plazo: String(plazoN),
-                  tipo: cliente!.tipo,
-                  id: cliente!.id,
-                  banco: String(fd.get("banco") ?? 0),
-                  cuenta: String(fd.get("cuenta") ?? ""),
-                  tipo_cuenta: String(fd.get("tipo_cuenta") ?? 0),
-                });
-                window.open(`/panel/solicitudes/previsualizacion?${q}`, "_blank", "noopener");
-              }}
+              disabled={!plan || !linea || !cliente || simulacionInvalida}
+              title={simulacionInvalida ? "Corrija las cuotas extraordinarias para previsualizar" : undefined}
+              onClick={(e) => window.open(urlPrevisualizacion("/panel/solicitudes/previsualizacion", e.currentTarget.form!), "_blank", "noopener")}
             >
               Previsualizar PDF
+            </button>
+            <button
+              type="button"
+              className="boton-sec"
+              disabled={!plan || !linea || !cliente || simulacionInvalida}
+              title={simulacionInvalida ? "Corrija las cuotas extraordinarias para previsualizar" : undefined}
+              onClick={(e) => window.open(urlPrevisualizacion("/panel/solicitudes/previsualizacion/xlsx", e.currentTarget.form!), "_blank", "noopener")}
+            >
+              Previsualizar Excel
             </button>
             <p className="text-xs text-tinta-3">Queda en estado Pendiente para su aprobación.</p>
           </div>

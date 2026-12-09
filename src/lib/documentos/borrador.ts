@@ -1,6 +1,7 @@
 import "server-only";
 import { db, ok } from "@/lib/db";
 import { generarPlan, type CobroSeguro, type PlanCredito } from "@/lib/finanzas/motor";
+import { simularPlanConExtraordinarias, type CuotaExtraordinaria, type PlanConExtras } from "@/lib/finanzas/extraordinarias";
 
 /**
  * Solicitud NUEVA aún sin guardar, armada desde los parámetros de la URL:
@@ -15,6 +16,16 @@ export interface Borrador {
   plan: PlanCredito;
   /** Fila de v_clientes, o null si no se indicó cliente. */
   cliente: Record<string, string | number> | null;
+  /** Simulación con cuotas extraordinarias (?primera=&extra=fecha,valor), si se pidió. */
+  simulacion: PlanConExtras | null;
+}
+
+/** Lee ?extra=AAAA-MM-DD,valor (repetible). */
+function leerExtraordinarias(q: URLSearchParams): CuotaExtraordinaria[] {
+  return q.getAll("extra").map((t) => {
+    const [fecha = "", valor = ""] = t.split(",");
+    return { fecha, valor: Number(valor) };
+  });
 }
 
 export async function cargarBorrador(q: URLSearchParams): Promise<{ ok: true; b: Borrador } | { ok: false; mensaje: string }> {
@@ -31,10 +42,19 @@ export async function cargarBorrador(q: URLSearchParams): Promise<{ ok: true; b:
     return { ok: false, mensaje: "El plazo está fuera del rango de la línea de crédito." };
   }
 
-  const plan = generarPlan({
+  const parametros = {
     monto, plazo, interesEA: Number(linea.interes), corretaje: Number(linea.corretaje), fianza: Number(linea.fianza), seguro: Number(linea.seguro),
     cobroSeguro: Number(linea.cobro_seguro) as CobroSeguro, mensual: Number(linea.periodicidad) !== 0, corretajeAnual: Number(linea.corretaje_anual) === 1,
-  });
+  };
+  const plan = generarPlan(parametros);
+
+  const extras = leerExtraordinarias(q);
+  let simulacion: PlanConExtras | null = null;
+  if (extras.length) {
+    const s = simularPlanConExtraordinarias(parametros, q.get("primera") ?? "", extras);
+    if (!s.ok) return { ok: false, mensaje: s.mensaje };
+    simulacion = s.plan;
+  }
 
   const tipo = q.get("tipo") ?? "";
   const id = q.get("id") ?? "";
@@ -57,5 +77,5 @@ export async function cargarBorrador(q: URLSearchParams): Promise<{ ok: true; b:
     if (!habilitada) return { ok: false, mensaje: "La línea de crédito no está habilitada para la pagaduría del cliente." };
   }
 
-  return { ok: true, b: { linea, monto, plazo, plan, cliente } };
+  return { ok: true, b: { linea, monto, plazo, plan, cliente, simulacion } };
 }

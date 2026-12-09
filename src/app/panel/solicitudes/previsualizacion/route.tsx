@@ -40,7 +40,11 @@ export async function GET(req: Request) {
         interes: Number(l.interes), fianza: Number(l.fianza), corretaje: Number(l.corretaje), seguro: Number(l.seguro), cobro_seguro: Number(l.cobro_seguro),
         monto_solicitado: monto, valor_pagare: plan.valorPagare, valor_cuota: plan.valorCuota,
       }}
-      plan={plan.tabla.map((f) => ({ periodo: f.periodo, interes: f.interes, intereses: f.intereses, seguro: f.seguro, capital: f.capital, amortizacion_cuota: f.cuota, saldo: f.saldo }))}
+      plan={
+        r.b.simulacion
+          ? r.b.simulacion.filas.map((f) => ({ periodo: f.periodo, interes: f.interes, intereses: f.intereses, seguro: f.seguro, capital: f.capital, amortizacion_cuota: f.cuota, saldo: f.saldo, tipo: f.tipo, fecha: f.fecha }))
+          : plan.tabla.map((f) => ({ periodo: f.periodo, interes: f.interes, intereses: f.intereses, seguro: f.seguro, capital: f.capital, amortizacion_cuota: f.cuota, saldo: f.saldo }))
+      }
     />,
     "Previsualizacion_Solicitud.pdf",
   );

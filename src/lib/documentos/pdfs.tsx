@@ -75,7 +75,12 @@ export function PazYSalvo({ empresa, d, usuario }: {
   );
 }
 
-interface FilaPlanPdf { periodo: number; interes: number; intereses: number; seguro: number; capital: number; amortizacion_cuota: number; saldo: number }
+interface FilaPlanPdf {
+  /** null en las cuotas extraordinarias (no consumen número de cuota). */
+  periodo: number | null; interes: number; intereses: number; seguro: number; capital: number; amortizacion_cuota: number; saldo: number;
+  tipo?: "cuota" | "extraordinaria"; fecha?: string | null;
+}
+const esExtra = (r: FilaPlanPdf) => r.tipo === "extraordinaria";
 
 /** Solicitud de crédito con tabla de amortización (vistas/solicitudes.php → ExportacionPDF). */
 export function SolicitudPdf({ empresa, s, plan, credito, usuario, previsualizacion }: {
@@ -83,7 +88,9 @@ export function SolicitudPdf({ empresa, s, plan, credito, usuario, previsualizac
   s: { consecutivo?: number | null; fecha_solicitud: string; cliente: string; tipo_cliente: string; id_cliente: string; cargo: string; ingreso_promedio: number; banco: string | null; cuenta: string; tipo_cuenta: number; tipo_pagaduria: string; id_pagaduria: string; pagaduria: string; linea: string; periodicidad: number; directo: number; interes: number; fianza: number; corretaje: number; seguro: number; cobro_seguro: number; monto_solicitado: number; valor_pagare: number; valor_cuota: number };
   plan: FilaPlanPdf[];
 }) {
-  const filas = plan.filter((r) => r.periodo > 0);
+  const filas = plan.filter((r) => esExtra(r) || (r.periodo ?? 0) > 0);
+  const extras = filas.filter(esExtra);
+  const conFechas = filas.some((r) => r.fecha);
   const sum = (k: keyof FilaPlanPdf) => filas.reduce((a, r) => a + Number(r[k]), 0);
   const conSeguro = filas.some((r) => Number(r.seguro) > 0);
   const titulo = previsualizacion ? "PREVISUALIZACIÓN · NUEVA SOLICITUD" : `SOLICITUD N.º ${s.consecutivo}${credito ? ` · CRÉDITO N.º ${credito}` : ""}`;
@@ -93,8 +100,9 @@ export function SolicitudPdf({ empresa, s, plan, credito, usuario, previsualizac
     if (s.cobro_seguro === 0) tasas += ` · Seguro: ${pct(s.seguro / 10000)}`;
   }
   const cols = [
-    { titulo: "T. Int.", ancho: 1.2, valor: (r: FilaPlanPdf) => `${(Number(r.interes) * 100).toFixed(4)} %` },
-    { titulo: "P.", ancho: 0.6, derecha: true, valor: (r: FilaPlanPdf) => String(r.periodo) },
+    ...(conFechas ? [{ titulo: "Fecha", ancho: 1.3, valor: (r: FilaPlanPdf) => f(r.fecha) }] : []),
+    { titulo: "T. Int.", ancho: 1.2, valor: (r: FilaPlanPdf) => (esExtra(r) ? "—" : `${(Number(r.interes) * 100).toFixed(4)} %`) },
+    { titulo: "P.", ancho: conFechas ? 0.9 : 0.6, derecha: true, valor: (r: FilaPlanPdf) => (esExtra(r) ? "Extra." : String(r.periodo)) },
     { titulo: "Interés", ancho: 2, derecha: true, valor: (r: FilaPlanPdf) => cop(r.intereses) },
     ...(conSeguro ? [{ titulo: "Seguro", ancho: 2, derecha: true, valor: (r: FilaPlanPdf) => cop(r.seguro) }] : []),
     { titulo: "Capital", ancho: 2, derecha: true, valor: (r: FilaPlanPdf) => cop(r.capital) },
@@ -123,6 +131,13 @@ export function SolicitudPdf({ empresa, s, plan, credito, usuario, previsualizac
         </Text>
         <Text style={e.seccion}>Tabla de amortización · {PERIODICIDAD[s.periodicidad]}</Text>
         <TablaPdf columnas={cols} filas={filas} />
+        {extras.length > 0 && (
+          <Text style={e.parrafo}>
+            Incluye {extras.length === 1 ? "una cuota extraordinaria simulada" : `${extras.length} cuotas extraordinarias simuladas`} (filas «Extra.»)
+            por {cop(extras.reduce((a, r) => a + Number(r.amortizacion_cuota), 0))}. Las fechas de las cuotas son estimadas desde la fecha de la
+            primera cuota indicada; las extraordinarias no se guardan con la solicitud.
+          </Text>
+        )}
         {previsualizacion && (
           <Text style={e.parrafo}>
             Esta tabla de amortización es una proyección con las condiciones vigentes a la fecha. Los valores pueden cambiar al momento de crear el crédito (aprobación, fecha de desembolso y parámetros de la línea de crédito).

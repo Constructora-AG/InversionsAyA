@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { diasEntre, registrarPago, tasaParaDias, type CobroSeguro } from "@/lib/finanzas/motor";
+import { proyectarTrasAbono } from "@/lib/finanzas/extraordinarias";
 import { valorParaCancelar } from "@/lib/finanzas/proyeccion";
 import { cop } from "@/lib/formato";
 import { registrarPagoAccion, type EstadoPago } from "./acciones";
@@ -16,6 +17,16 @@ interface Props {
   seguro: number;
   cuotaSugerida: number;
   hoy: string;
+  /** Cuota vigente (solicitudes.valor_cuota) y plazo total, para los abonos extraordinarios. */
+  valorCuota: number;
+  tiempoMeses: number;
+  mensual: boolean;
+  /** Las líneas con corretaje anual no admiten el recálculo automático del abono. */
+  corretajeAnual: boolean;
+  /** El abono extraordinario recalcula el plazo: requiere el permiso de recálculo. */
+  puedeAbonar: boolean;
+  /** Abonos extraordinarios ya registrados: no cuentan en el número de cuota visible. */
+  abonosPrevios: number;
 }
 
 const aNumero = (t: string) => {
@@ -30,6 +41,7 @@ export function FormularioPago(p: Props) {
   const [fecha, setFecha] = useState(p.hoy);
   const [valor, setValor] = useState(String(Math.round(p.cuotaSugerida)));
   const [verSaldo, setVerSaldo] = useState(false);
+  const [extraordinario, setExtraordinario] = useState(false);
 
   /** Saldo para cancelar a la fecha elegida: capital pendiente + intereses causados
    *  por los días corridos desde el último pago (sin intereses de cuotas futuras). */
@@ -59,6 +71,16 @@ export function FormularioPago(p: Props) {
     [fecha, valor, p],
   );
 
+  const cuotasPendientes = Math.max(1, p.tiempoMeses - p.periodoAnterior);
+  // Cómo quedarían las cuotas restantes si el pago se marca como abono extraordinario.
+  const abono = useMemo(() => {
+    if (!extraordinario || !vista.ok || vista.terminado || p.corretajeAnual) return null;
+    return proyectarTrasAbono({
+      saldo: vista.saldo, periodoAbono: vista.periodo, cuotasPendientes, valorCuota: p.valorCuota,
+      interesEA: p.interesEA, mensual: p.mensual, seguro: p.seguro, cobroSeguro: p.cobroSeguro,
+    });
+  }, [extraordinario, vista, cuotasPendientes, p]);
+
   return (
     <form action={enviar} className="border-[1.5px] border-tinta bg-hoja p-5">
       <h2 className="cifra text-xl">Registrar pago</h2>
@@ -81,7 +103,9 @@ export function FormularioPago(p: Props) {
         {vista.ok ? (
           <>
             <dt className="text-tinta-3">Cuota n.º</dt>
-            <dd className="text-right tabular-nums">{vista.periodo}</dd>
+            <dd className="text-right tabular-nums">
+              {extraordinario ? <span className="text-xs font-semibold uppercase tracking-wide text-ocre">Extraordinaria</span> : vista.periodo - p.abonosPrevios}
+            </dd>
             <dt className="text-tinta-3">Días desde el último pago</dt>
             <dd className="text-right tabular-nums">{vista.dias}</dd>
             <dt className="text-tinta-3">Intereses</dt>
@@ -140,6 +164,41 @@ export function FormularioPago(p: Props) {
             <p className="mt-3 text-xs text-terracota">Elija una fecha igual o posterior al último pago ({p.fechaUltimoPago}).</p>
           ))}
       </div>
+
+      {p.puedeAbonar && <fieldset className="mt-5 border-t border-filete pt-4">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="extraordinario" value="1" checked={extraordinario} onChange={(e) => setExtraordinario(e.target.checked)}
+            disabled={p.corretajeAnual} className="mt-1" />
+          <span>
+            <span className="font-semibold">Abono extraordinario</span>
+            <span className="block text-xs text-tinta-3">
+              {p.corretajeAnual
+                ? "No disponible: este crédito cobra corretaje anual. Registre el pago normal y use «Recalcular crédito»."
+                : "Pago adicional a capital. No reemplaza ninguna cuota ni cambia su valor: el crédito termina antes."}
+            </span>
+          </span>
+        </label>
+        {extraordinario && (
+          <div className="mt-3 space-y-2 pl-6 text-sm">
+            {vista.ok && vista.terminado && <p className="text-xs text-verde">Este pago salda el crédito: no hay cuotas que recalcular.</p>}
+            {abono && !abono.ok && <p className="text-xs text-terracota">{abono.mensaje}</p>}
+            {abono?.ok && (
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                <dt className="text-tinta-3">Cuota</dt>
+                <dd className="text-right tabular-nums">
+                  {cop(abono.valorCuota)}{" "}
+                  <span className="text-tinta-3">{Math.abs(abono.valorCuota - p.valorCuota) < 1 ? "(sin cambio)" : `(antes ${cop(p.valorCuota)})`}</span>
+                </dd>
+                <dt className="text-tinta-3">Cuotas restantes</dt>
+                <dd className="text-right tabular-nums">{cuotasPendientes} → <strong>{abono.cuotasRestantes}</strong></dd>
+                <dd className="col-span-2 text-tinta-3">
+                  El abono aparece como fila «Extraordinaria», sin número; las cuotas siguen su numeración.
+                </dd>
+              </dl>
+            )}
+          </div>
+        )}
+      </fieldset>}
 
       {estado.error && <p role="alert" className="mt-4 text-sm text-terracota">{estado.error}</p>}
       {estado.ok && <p role="status" className="mt-4 text-sm text-verde">{estado.mensaje}</p>}
