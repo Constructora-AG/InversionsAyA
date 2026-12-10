@@ -1,8 +1,11 @@
 import Link from "next/link";
+import Form from "next/form";
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
-import { cop, fecha, num } from "@/lib/formato";
+import { cop, fecha, hoyBogota, num } from "@/lib/formato";
 import { Aviso, Cifra, Encabezado } from "@/components/ui";
+import { SelectAutoEnvio } from "@/components/SelectAutoEnvio";
+import { etiquetaMes, ResumenMes } from "./_resumen/ResumenMes";
 
 interface Resumen {
   hoy: string;
@@ -23,9 +26,60 @@ interface Resumen {
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-export default async function Resumen({ searchParams }: { searchParams: Promise<{ denegado?: string }> }) {
+/** Meses AAAA-MM desde el primer desembolso hasta el mes en curso, del más reciente al más antiguo. */
+async function mesesDisponibles(hoy: string): Promise<string[]> {
+  const primero = ok(
+    await db().from("creditos").select("fecha_desembolso").not("fecha_desembolso", "is", null).order("fecha_desembolso").limit(1).maybeSingle(),
+  ) as { fecha_desembolso: string } | null;
+  const desde = (primero?.fecha_desembolso ?? hoy).slice(0, 7);
+  const meses: string[] = [];
+  let [a, m] = hoy.slice(0, 7).split("-").map(Number);
+  for (let i = 0; i < 240; i++) {
+    const ym = `${a}-${String(m).padStart(2, "0")}`;
+    meses.push(ym);
+    if (ym <= desde) break;
+    m -= 1;
+    if (m === 0) { m = 12; a -= 1; }
+  }
+  return meses;
+}
+
+export default async function Resumen({ searchParams }: { searchParams: Promise<{ denegado?: string; mes?: string }> }) {
   const u = await exigirUsuario();
-  const { denegado } = await searchParams;
+  const { denegado, mes: mesPedido } = await searchParams;
+  const hoy = hoyBogota();
+  const meses = await mesesDisponibles(hoy);
+  // Vista por defecto: el resumen general al día. Con ?mes=AAAA-MM, el resumen de ese mes.
+  const mesElegido = mesPedido && meses.includes(mesPedido) ? mesPedido : null;
+
+  const selector = (
+    <Form action="/panel" className="mb-10 flex flex-wrap items-end gap-3" role="search">
+      <label className="min-w-64">
+        <span className="rotulo">Ver resumen</span>
+        <SelectAutoEnvio name="mes" defaultValue={mesElegido ?? ""} className="campo mt-1">
+          <option value="">General (al día)</option>
+          {meses.map((m) => (
+            <option key={m} value={m}>{etiquetaMes(m)}{m === hoy.slice(0, 7) ? " (en curso)" : ""}</option>
+          ))}
+        </SelectAutoEnvio>
+      </label>
+      {mesElegido && <Link href="/panel" className="boton-sec">Volver al resumen general</Link>}
+    </Form>
+  );
+
+  if (mesElegido) {
+    return (
+      <>
+        <Encabezado rotulo="Resumen mensual" titulo={etiquetaMes(mesElegido).replace(/^./, (c) => c.toUpperCase())}>
+          Movimiento del mes y estado de la cartera al cierre.
+        </Encabezado>
+        {denegado && <div className="mb-6"><Aviso tono="terracota">No tiene permiso para entrar a esa sección.</Aviso></div>}
+        {selector}
+        <ResumenMes mes={mesElegido} enCurso={mesElegido === hoy.slice(0, 7)} />
+      </>
+    );
+  }
+
   const r = ok(await db().rpc("resumen_panel")) as Resumen;
 
   const maxRecaudo = Math.max(1, ...r.recaudo_meses.map((m) => Number(m.total)));
@@ -39,6 +93,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
       </Encabezado>
 
       {denegado && <div className="mb-6"><Aviso tono="terracota">No tiene permiso para entrar a esa sección.</Aviso></div>}
+      {selector}
 
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-x-8 gap-y-7 lg:grid-cols-4">
         <Cifra rotulo="Cartera vigente" valor={cop(r.cartera)} nota={`${num(r.activos)} créditos con saldo`} />
@@ -71,15 +126,15 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
       <div className="mt-12 grid gap-12 xl:grid-cols-[1.35fr_1fr]">
         <section aria-labelledby="t-recaudo">
           <h2 id="t-recaudo" className="cifra mb-1 text-xl">Recaudo de los últimos 12 meses</h2>
-          <p className="mb-5 text-xs text-tinta-3">Valor pagado por los clientes, por mes de pago.</p>
+          <p className="mb-5 text-xs text-tinta-3">Valor pagado por los clientes, por mes de pago. Haga clic en un mes para ver su resumen.</p>
           <ol className="space-y-1.5">
             {r.recaudo_meses.map((m) => {
               const [a, mm] = m.mes.split("-").map(Number);
               return (
                 <li key={m.mes} className="grid grid-cols-[4.5rem_1fr_8.5rem] items-center gap-3 text-sm">
-                  <span className="text-tinta-3">
+                  <Link href={`/panel?mes=${m.mes}`} className="enlace text-tinta-3">
                     {MESES[mm - 1]} {String(a).slice(2)}
-                  </span>
+                  </Link>
                   <span className="h-4 bg-papel-2" aria-hidden>
                     <span className="block h-full bg-verde" style={{ width: `${(Number(m.total) / maxRecaudo) * 100}%` }} />
                   </span>
