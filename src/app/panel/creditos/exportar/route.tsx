@@ -8,6 +8,8 @@ import { cop, ESTADOS_CREDITO, fecha, hoyBogota, PERIODICIDAD } from "@/lib/form
 import { carteraAFecha } from "@/lib/finanzas/proyeccion";
 import { describirFiltros, leerFiltros } from "@/lib/documentos/filtros";
 import { noAutorizado, todas } from "@/lib/documentos/datos";
+import { ESTADO_SALDADO, SALDO_RESIDUAL_MAXIMO } from "@/lib/creditos/saldado";
+import { idsResiduales } from "@/lib/creditos/saldar";
 
 /**
  * Exportaciones de créditos (presentadores/creditos.php):
@@ -27,7 +29,7 @@ interface R {
 }
 
 const COBRO = ["Cuota", "Variable", "Fijo"];
-const ESTADO_CORTO: Record<number, string> = { 0: "Pendiente", 1: "D. Recibidos", 2: "Desembolsado", 3: "C. Cartera", 4: "C. Judicial", 5: "Terminado", 6: "Anulado" };
+const ESTADO_CORTO: Record<number, string> = { 0: "Pendiente", 1: "D. Recibidos", 2: "Desembolsado", 3: "C. Cartera", 4: "C. Judicial", 5: "Terminado", 6: "Anulado", 7: "Saldado" };
 const TCUENTA: Record<number, string> = { 1: "Ahorros", 2: "Corriente" };
 const em = (ea: number) => Math.round((Math.pow(1 + ea / 100, 1 / 12) - 1) * 100 * 100) / 100;
 
@@ -109,7 +111,8 @@ export async function GET(req: Request) {
 
   if (tipo === "salidas" || tipo === "cartera") {
     const filas = await todas<R>((a, b) =>
-      db().from("v_reporte_creditos").select("*").gte("fecha", f.desde).lte("fecha", f.hasta).gte("estado", 2).lte("estado", 5)
+      // Desembolsados: activos, terminados y saldados (los saldados también fueron desembolsados).
+      db().from("v_reporte_creditos").select("*").gte("fecha", f.desde).lte("fecha", f.hasta).in("estado", [2, 3, 4, 5, ESTADO_SALDADO])
         .order("consecutivo", { ascending: false }).range(a, b),
     );
     const base: ColumnaExcel<R>[] = [
@@ -168,6 +171,7 @@ export async function GET(req: Request) {
       pagos.push(...(await todas<(typeof pagos)[number]>((a, b) => db().from("pagos").select("credito, periodo, fecha, saldo").in("credito", grupo).order("credito").order("periodo").range(a, b))));
       tabla.push(...(await todas<(typeof tabla)[number]>((a, b) => db().from("tablas_amortizacion").select("credito, periodo, capital").in("credito", grupo).order("credito").order("periodo").range(a, b))));
     }
+    const residuos = new Set(await idsResiduales());
     type C = R & ReturnType<typeof carteraAFecha>;
     const conCartera: C[] = filas.map((r) => ({
       ...r,
@@ -180,7 +184,10 @@ export async function GET(req: Request) {
         },
         fechaCorte,
       ),
-    }));
+    }))
+      // Sin los créditos que HOY son residuos o están saldados, si a la fecha de corte también tenían
+      // un saldo de $40.000 o menos (una deuda mayor en esa fecha sí se reporta).
+      .filter((r) => !(r.saldo > 0 && r.saldo <= SALDO_RESIDUAL_MAXIMO && (r.estado === ESTADO_SALDADO || residuos.has(r.consecutivo))));
     const columnas: ColumnaExcel<C>[] = [
       ...(base as unknown as ColumnaExcel<C>[]),
       { titulo: "FECHA DE DESEMBOLSO", valor: (r) => r.fecha_desembolso, formato: "fecha" },

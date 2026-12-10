@@ -7,6 +7,8 @@ import { registrarPago, type CobroSeguro } from "@/lib/finanzas/motor";
 import { recalcularCredito, redondear2 } from "@/lib/finanzas/recalculo";
 import { proyectarTrasAbono } from "@/lib/finanzas/extraordinarias";
 import { accionAbono, idsAbonos } from "./abonos";
+import { ESTADO_SALDADO, esResidual } from "@/lib/creditos/saldado";
+import { reabrirCredito, saldarCredito, saldarResiduales } from "@/lib/creditos/saldar";
 import { hoyBogota } from "@/lib/formato";
 import { datosRecalculo } from "./datos";
 
@@ -26,6 +28,9 @@ function aNumero(texto: string): number {
 
 export async function eliminarPago(credito: number, idPago: number, _prev: EstadoPago, _form: FormData): Promise<EstadoPago> {
   const u = await exigirUsuario("pago_nuevo");
+  // Un crédito saldado no se modifica: eliminar un pago le devolvería saldo sin reabrirlo.
+  const actual = ok(await db().from("creditos").select("estado").eq("consecutivo", credito).maybeSingle()) as { estado: number } | null;
+  if (actual?.estado === ESTADO_SALDADO) return { error: "El crédito está saldado. Reábralo antes de eliminar pagos." };
   const { error } = await db().rpc("eliminar_pago", { p_credito: credito, p_id: idPago, p_usuario: u.usuario });
   if (error) return { error: error.message };
   revalidatePath(`/panel/creditos/${credito}`);
@@ -50,6 +55,7 @@ export async function recalcularAccion(credito: number, _prev: EstadoPago, form:
   const d = await datosRecalculo(credito);
   if (!d) return { error: "Crédito no encontrado" };
   if (d.estado < 2) return { error: "El crédito no ha sido desembolsado" };
+  if (d.estado === ESTADO_SALDADO) return { error: "El crédito está saldado. Reábralo antes de recalcularlo." };
 
   const num = (k: string) => aNumero(String(form.get(k) ?? ""));
   const interes = num("interes");
@@ -227,12 +233,22 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   }
   // Número de cuota visible: el período interno menos los abonos extraordinarios anteriores.
   const numeroCuota = r.periodo - abonosPrevios;
-  return {
-    ok: true,
-    mensaje: r.terminado
-      ? "Pago registrado. El crédito quedó saldado y pasó a Terminado."
-      : `Pago de la cuota ${numeroCuota} registrado.`,
-  };
+  if (r.terminado) return { ok: true, mensaje: "Pago registrado. El crédito quedó en cero y pasó a Terminado." };
+
+  // Saldado automático: se pagaron todas las cuotas del plan y solo queda un residuo ($40.000 o menos).
+  if (esResidual(c.estado, r.saldo, r.periodo, Number(sol.tiempo_meses))) {
+    try {
+      const s = await saldarCredito(credito, u.usuario, "automático");
+      if (s.ok) {
+        revalidatePath("/panel/pagos");
+        return { ok: true, mensaje: `Pago de la cuota ${numeroCuota} registrado. ${s.mensaje}` };
+      }
+      return { ok: true, mensaje: `Pago de la cuota ${numeroCuota} registrado. No se pudo saldar el residuo: ${s.mensaje}` };
+    } catch (e) {
+      return { ok: true, mensaje: `Pago de la cuota ${numeroCuota} registrado. No se pudo saldar el residuo: ${e instanceof Error ? e.message : "error inesperado"}.` };
+    }
+  }
+  return { ok: true, mensaje: `Pago de la cuota ${numeroCuota} registrado.` };
 }
 
 type ProyeccionAbono = Extract<ReturnType<typeof proyectarTrasAbono>, { ok: true }>;
@@ -286,4 +302,50 @@ async function aplicarAbonoExtraordinario(
   });
   if (error) return error.message;
   return null;
+}
+
+const revalidarCartera = (credito?: number) => {
+  if (credito) revalidatePath(`/panel/creditos/${credito}`);
+  revalidatePath("/panel/creditos");
+  revalidatePath("/panel/pagos");
+  revalidatePath("/panel");
+};
+
+/** Marca manualmente un crédito con saldo residual como «Saldado». Mismo permiso que el recálculo. */
+export async function saldarAccion(credito: number, _prev: EstadoPago, _form: FormData): Promise<EstadoPago> {
+  const u = await exigirUsuario("credito_desembolso");
+  let r: Awaited<ReturnType<typeof saldarCredito>>;
+  try {
+    r = await saldarCredito(credito, u.usuario, "manual");
+  } catch (e) {
+    revalidarCartera(credito);
+    return { error: `No se pudo saldar: ${e instanceof Error ? e.message : "error inesperado"}. Recargue la página para ver el estado actual.` };
+  }
+  if (!r.ok) return { error: r.mensaje };
+  revalidarCartera(credito);
+  return { ok: true, mensaje: r.mensaje };
+}
+
+/** Deshace el saldado: el crédito vuelve a su estado anterior y el residuo vuelve a cobrarse. */
+export async function reabrirAccion(credito: number, _prev: EstadoPago, _form: FormData): Promise<EstadoPago> {
+  const u = await exigirUsuario("credito_desembolso");
+  let r: Awaited<ReturnType<typeof reabrirCredito>>;
+  try {
+    r = await reabrirCredito(credito, u.usuario);
+  } catch (e) {
+    revalidarCartera(credito);
+    return { error: `No se pudo reabrir: ${e instanceof Error ? e.message : "error inesperado"}. Recargue la página para ver el estado actual.` };
+  }
+  if (!r.ok) return { error: r.mensaje };
+  revalidarCartera(credito);
+  return { ok: true, mensaje: r.mensaje };
+}
+
+/** Salda de una vez los créditos que ya pagaron todas sus cuotas y quedaron con un residuo. */
+export async function saldarResidualesAccion(_prev: EstadoPago, _form: FormData): Promise<EstadoPago> {
+  const u = await exigirUsuario("credito_desembolso");
+  const { saldados, errores } = await saldarResiduales(u.usuario);
+  revalidarCartera();
+  if (errores.length) return { error: `Se saldaron ${saldados} créditos; ${errores.length} con error: ${errores.slice(0, 5).join(" · ")}` };
+  return { ok: true, mensaje: saldados ? `Se saldaron ${saldados} créditos.` : "No hay créditos por saldar." };
 }

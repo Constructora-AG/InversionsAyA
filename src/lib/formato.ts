@@ -32,6 +32,8 @@ export const ESTADOS_CREDITO: Record<number, { nombre: string; tono: Tono }> = {
   4: { nombre: "Cobro jurídico", tono: "terracota" },
   5: { nombre: "Terminado", tono: "tinta" },
   6: { nombre: "Anulado", tono: "gris" },
+  /** Residuo de $40.000 o menos dado por pagado (ver src/lib/creditos/saldado.ts). */
+  7: { nombre: "Saldado", tono: "tinta" },
 };
 
 export const ESTADOS_SOLICITUD: Record<number, { nombre: string; tono: Tono }> = {

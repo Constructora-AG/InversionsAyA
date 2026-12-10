@@ -6,6 +6,8 @@ import { db, ok } from "@/lib/db";
 import { celdaANumero, leerExcel } from "@/lib/excel";
 import { registrarPago, type CobroSeguro } from "@/lib/finanzas/motor";
 import { hoyBogota } from "@/lib/formato";
+import { esResidual } from "@/lib/creditos/saldado";
+import { saldarCredito } from "@/lib/creditos/saldar";
 
 export interface FilaImportacion {
   fila: number;
@@ -60,8 +62,8 @@ export async function importarPagos(_prev: EstadoImportacion, form: FormData): P
     if (!Number.isFinite(valor) || valor <= 0) { fallo("Falta el pago o no es un valor válido."); continue; }
 
     const c = ok(
-      await db().from("creditos").select("consecutivo, estado, solicitudes(interes, cobro_seguro, seguro)").eq("consecutivo", Number(credito)).maybeSingle(),
-    ) as { estado: number; solicitudes: { interes: number; cobro_seguro: number; seguro: number } } | null;
+      await db().from("creditos").select("consecutivo, estado, solicitudes(interes, cobro_seguro, seguro, tiempo_meses)").eq("consecutivo", Number(credito)).maybeSingle(),
+    ) as { estado: number; solicitudes: { interes: number; cobro_seguro: number; seguro: number; tiempo_meses: number } } | null;
     if (!c) { fallo(`El crédito ${credito} no existe en la base de datos.`); continue; }
     if (![2, 3, 4].includes(c.estado)) { fallo("El crédito no está desembolsado y activo."); continue; }
 
@@ -81,7 +83,17 @@ export async function importarPagos(_prev: EstadoImportacion, form: FormData): P
       p_intereses: r.intereses, p_valor: valor, p_saldo: r.saldo, p_capital: r.capital, p_seguro: r.seguro, p_terminado: r.terminado, p_usuario: u.usuario,
     });
     if (error) { fallo(error.message); continue; }
-    resultados.push({ fila, credito, valor, ok: true, mensaje: r.terminado ? `Cuota ${r.periodo}. El crédito quedó saldado.` : `Cuota ${r.periodo} · saldo ${Math.round(r.saldo).toLocaleString("es-CO")}` });
+    // Saldado automático, igual que al registrar el pago en la ficha: plan completo y residuo.
+    let notaSaldado = "";
+    if (!r.terminado && esResidual(c.estado, r.saldo, r.periodo, Number(c.solicitudes.tiempo_meses))) {
+      try {
+        const s = await saldarCredito(Number(credito), u.usuario, "automático");
+        notaSaldado = s.ok ? " · residuo dado por pagado (Saldado)" : ` · no se pudo saldar el residuo: ${s.mensaje}`;
+      } catch (e) {
+        notaSaldado = ` · no se pudo saldar el residuo: ${e instanceof Error ? e.message : "error inesperado"}`;
+      }
+    }
+    resultados.push({ fila, credito, valor, ok: true, mensaje: r.terminado ? `Cuota ${r.periodo}. El crédito quedó en cero y pasó a Terminado.` : `Cuota ${r.periodo} · saldo ${Math.round(r.saldo).toLocaleString("es-CO")}${notaSaldado}` });
   }
 
   const buenos = resultados.filter((x) => x.ok).length;

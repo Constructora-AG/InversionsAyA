@@ -9,7 +9,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!u || !u.puede("credito_ver")) return new Response("Sin permisos.", { status: 403 });
   const id = Number((await params).id);
   const c = ok(await db().from("v_creditos").select("*").eq("consecutivo", id).maybeSingle());
-  if (!c || c.estado !== 5) return new Response("No se encontró el crédito o no está terminado.", { status: 404 });
+  // Terminado (5) o Saldado (7): en ambos el crédito se da por pagado.
+  if (!c || (c.estado !== 5 && c.estado !== 7)) return new Response("No se encontró el crédito o no está terminado ni saldado.", { status: 404 });
   const pagos = ok(await db().from("pagos").select("fecha, amortizacion_cuota, intereses, capital, seguro").eq("credito", id).gt("periodo", 0).order("periodo")) as { fecha: string; amortizacion_cuota: number; intereses: number; capital: number; seguro: number }[];
   const s = (k: "amortizacion_cuota" | "intereses" | "capital" | "seguro") => pagos.reduce((a, p) => a + Number(p[k]), 0);
   const empresa = await obtenerEmpresa();

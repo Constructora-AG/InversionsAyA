@@ -9,7 +9,9 @@ import { hoyBogota } from "@/lib/formato";
 import { SelectAutoEnvio } from "@/components/SelectAutoEnvio";
 import { empresasConCreditos } from "@/lib/empresas-con-creditos";
 import { Exportaciones, FormularioExportar } from "./_compartido/FormularioExportar";
-import { actualizarMorosos } from "./[id]/acciones";
+import { actualizarMorosos, saldarResidualesAccion } from "./[id]/acciones";
+import { ESTADO_SALDADO, SALDO_RESIDUAL_MAXIMO } from "@/lib/creditos/saldado";
+import { residuales, sinIds } from "@/lib/creditos/saldar";
 import Form from "next/form";
 import { BotonFiltrar } from "@/components/BotonFiltrar";
 
@@ -22,6 +24,8 @@ const FILTROS = [
   { id: "mora", nombre: "En mora" },
   { id: "por-desembolsar", nombre: "Por desembolsar" },
   { id: "terminados", nombre: "Terminados" },
+  { id: "saldados", nombre: "Saldados" },
+  { id: "residuales", nombre: "Saldos residuales" },
 ] as const;
 
 interface Fila {
@@ -57,7 +61,8 @@ export default async function Creditos({
     meses.push(ym);
     if (--m === 0) [a, m] = [a - 1, 12];
   }
-  const mes = sp.mes === "todos" ? "todos" : meses.includes(sp.mes ?? "") ? sp.mes! : mesActual;
+  const todosLosMeses = estado === "residuales" || estado === "saldados";
+  const mes = sp.mes === "todos" || (!sp.mes && todosLosMeses) ? "todos" : meses.includes(sp.mes ?? "") ? sp.mes! : mesActual;
   const nombreMes = (ym: string) => {
     const t = new Date(`${ym}-15T12:00:00Z`).toLocaleDateString("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
     return t.charAt(0).toUpperCase() + t.slice(1);
@@ -72,8 +77,14 @@ export default async function Creditos({
       { count: "exact" },
     );
 
+  // Los residuos (saldo bajo con todas las cuotas pagadas) solo se ven en «Saldos residuales».
+  const listaResiduos = await residuales();
+  const excluir = sinIds(listaResiduos.map((r) => r.consecutivo));
+  if (excluir && (estado === "todos" || estado === "activos" || estado === "mora")) consulta = consulta.not("consecutivo", "in", excluir);
   if (estado === "activos") consulta = consulta.in("estado", [2, 3, 4]).gt("saldo", 0);
   if (estado === "mora") consulta = consulta.eq("en_mora", true);
+  if (estado === "residuales") consulta = consulta.in("estado", [2, 3, 4]).gt("saldo", 0).lte("saldo", SALDO_RESIDUAL_MAXIMO);
+  if (estado === "saldados") consulta = consulta.eq("estado", ESTADO_SALDADO);
   if (estado === "por-desembolsar") consulta = consulta.in("estado", [0, 1]);
   if (estado === "terminados") consulta = consulta.eq("estado", 5);
 
@@ -87,12 +98,14 @@ export default async function Creditos({
     consulta = consulta.eq("tipo_pagaduria", tipo).eq("id_pagaduria", id);
   }
 
+  let busqueda: string | null = null;
   if (q) {
     const limpio = q.replace(/[,()*]/g, " ");
     const filtros = [`cliente.ilike.*${limpio}*`, `id_cliente.ilike.*${limpio}*`, `pagaduria.ilike.*${limpio}*`];
     if (/^\d+$/.test(limpio)) filtros.push(`consecutivo.eq.${limpio}`);
-    consulta = consulta.or(filtros.join(","));
+    busqueda = filtros.join(",");
   }
+  if (busqueda) consulta = consulta.or(busqueda);
 
   // En orden de creación (del primero al último); en mora, los más atrasados primero.
   const { data, count, error } = await (estado === "mora"
@@ -101,6 +114,9 @@ export default async function Creditos({
     .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
   if (error) throw new Error(error.message);
   const filas = (data ?? []) as Fila[];
+
+  // Candidatos al saldado automático (solo se consulta en el filtro de residuales).
+  const candidatosAlFinal = estado === "residuales" ? listaResiduos.length : 0;
 
   const filtrosFijos = { ...(q && { q }), mes, ...(empresa && { empresa }) };
   const base = new URLSearchParams({ ...filtrosFijos, estado });
@@ -157,7 +173,8 @@ export default async function Creditos({
       <nav aria-label="Filtrar por estado" className="mb-4 flex flex-wrap gap-1 border-b border-filete">
         {FILTROS.map((f) => {
           const activo = f.id === estado;
-          const href = `?${new URLSearchParams({ ...filtrosFijos, estado: f.id })}`;
+          // Residuales y saldados suelen ser créditos antiguos: se abren con todos los meses.
+          const href = `?${new URLSearchParams({ ...filtrosFijos, ...((f.id === "residuales" || f.id === "saldados") && { mes: "todos" }), estado: f.id })}`;
           return (
             <Link
               key={f.id}
@@ -170,6 +187,26 @@ export default async function Creditos({
           );
         })}
       </nav>
+
+      {estado === "residuales" && (
+        <div className="mb-6 space-y-3 border-l-[3px] border-ocre bg-ocre-claro/40 px-4 py-3 text-sm">
+          <p>
+            Créditos activos con saldo de ${SALDO_RESIDUAL_MAXIMO.toLocaleString("es-CO")} o menos. Los que ya pagaron todas sus cuotas son residuos:
+            no aparecen en pagos, informes ni exportaciones y se saldan solos al registrar el último pago. Los demás aún tienen cuotas pendientes
+            reales y se siguen cobrando con normalidad.
+          </p>
+          {candidatosAlFinal > 0 && u.puede("credito_desembolso") && (
+            <div className="w-fit">
+              <BotonAccion
+                accion={saldarResidualesAccion}
+                etiqueta={`Saldar ${candidatosAlFinal} ${candidatosAlFinal === 1 ? "crédito" : "créditos"} que ya pagaron todas sus cuotas`}
+                variante="secundario"
+                confirmar={`Se darán por pagados ${candidatosAlFinal} créditos que ya pagaron todas las cuotas del plan y solo deben un residuo de $${SALDO_RESIDUAL_MAXIMO.toLocaleString("es-CO")} o menos. Dejan de generar intereses y mora, y se puede expedir su paz y salvo. ¿Continuar?`}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {filas.length === 0 ? (
         <Vacio>

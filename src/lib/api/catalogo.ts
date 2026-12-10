@@ -112,7 +112,7 @@ const BASE: Record<string, RecursoApi> = {
         tipo: "integer",
         requerido: false,
         descripcion:
-          "Estado del crédito: 0=Pendiente, 1=Documentos Recibidos, 2=Desembolsado, 3=Cobro Cartera, 4=Cobro Jurídico, 5=Terminado, 6=Anulado",
+          "Estado del crédito: 0=Pendiente, 1=Documentos Recibidos, 2=Desembolsado, 3=Cobro Cartera, 4=Cobro Jurídico, 5=Terminado, 6=Anulado, 7=Saldado (residuo dado por pagado)",
         minimo: 0,
         maximo: 6,
       },
@@ -255,6 +255,7 @@ export const ESTADOS_CREDITO: Record<number, string> = {
   4: "Cobro Jurídico",
   5: "Terminado",
   6: "Anulado",
+  7: "Saldado",
 };
 
 export const ESTADOS_SOLICITUD: Record<number, string> = { 0: "Pendiente", 1: "Aprobada", 2: "Rechazada", 3: "En Proceso", 4: "Anulada" };
@@ -349,7 +350,7 @@ export function openapi(baseUrl: string) {
       title: "API Financiera A&A v2",
       version: "2.1.0",
       description:
-        "API de SOLO LECTURA para consultar cartera de créditos, clientes, solicitudes, pagos, indicadores y clasificación de riesgo. Montos en COP. Límite: 120 peticiones/minuto por key. Estados de crédito: 0=Pendiente, 1=Documentos Recibidos, 2=Desembolsado, 3=Cobro Cartera, 4=Cobro Jurídico, 5=Terminado, 6=Anulado. Estados de solicitud: 0=Pendiente, 1=Aprobada, 2=Rechazada, 3=En Proceso, 4=Anulada.",
+        "API de SOLO LECTURA para consultar cartera de créditos, clientes, solicitudes, pagos, indicadores y clasificación de riesgo. Montos en COP. Límite: 120 peticiones/minuto por key. Estados de crédito: 0=Pendiente, 1=Documentos Recibidos, 2=Desembolsado, 3=Cobro Cartera, 4=Cobro Jurídico, 5=Terminado, 6=Anulado, 7=Saldado (residuo dado por pagado). Estados de solicitud: 0=Pendiente, 1=Aprobada, 2=Rechazada, 3=En Proceso, 4=Anulada.",
     },
     servers: [{ url: baseUrl.replace(/\/$/, ""), description: "Producción" }],
     security: [{ ApiKeyHeader: [] }],

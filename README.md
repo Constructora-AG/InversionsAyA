@@ -79,6 +79,13 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   previsualización; no se guardan con la solicitud) y abonos extraordinarios en créditos vivos. La
   extraordinaria es una fila aparte, sin número: no reemplaza cuotas ni cambia su valor; el crédito
   termina antes. En créditos vivos se recalculan solo las cuotas futuras, sin tocar los pagos.
+- **Créditos saldados y saldos residuales:** un residuo (saldo de $40.000 o menos con todas las
+  cuotas del plan pagadas) no se muestra en pagos, lista de créditos, informes ni exportaciones y se
+  revisa en Créditos → «Saldos residuales». Estado «Saldado» (7): el residuo se da por pagado, sin
+  intereses ni mora, con paz y salvo. Se aplica solo al registrar o importar el pago que completa el
+  plan, en bloque desde «Saldos residuales» o a mano en la ficha (cualquier saldo activo de $40.000
+  o menos; permiso `credito_desembolso`), y se puede reabrir. Un crédito saldado no se recalcula ni
+  se le eliminan pagos sin reabrirlo. Ver `src/lib/creditos/saldado.ts`.
 - **Excel:** importación de clientes y pagos; exportaciones de créditos, cartera, pagos y solicitudes.
 - **Informes:** 11 informes de cartera, mora, proyección y resultados.
 - **Maestros:** pagadurías, líneas de crédito y terceros.
@@ -99,8 +106,11 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   solicitud; que un abono no ocupe un número interno de período (hoy solo se oculta en la ficha del
   crédito; cartera por edades, informes y exportaciones lo cuentan como cuota); guardar en `pagos` la
   marca de abono (hoy queda en la bitácora).
-- **Regla de cierre por redondeo:** créditos pagados que siguen activos y en mora por saldos de
-  centavos (ver `docs/HALLAZGOS.md`). Falta la decisión de negocio.
+- **Créditos saldados, parte que necesita cambios en la base:** un permiso propio para saldar
+  (hoy usa `credito_desembolso`); y que las funciones SQL de totales (resumen del panel, KPI de
+  cartera, informe contable) excluyan también los residuos activos que aún no se saldan (los
+  saldados ya quedan fuera porque solo cuentan los estados 2-4); `actualizar_moroso` y la mora de
+  `v_creditos` tampoco distinguen los residuos aún no saldados (se resuelve saldándolos).
 - **Ambiente de pruebas (staging):** hoy `pnpm test:bd` corre contra producción.
 - **Calidad:**
   - Monitoreo de errores en producción.

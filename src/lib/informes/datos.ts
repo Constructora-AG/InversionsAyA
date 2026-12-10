@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { db, ok } from "@/lib/db";
 import { exigirUsuario, type UsuarioActual } from "@/lib/auth/usuario";
 import { hoyBogota } from "@/lib/formato";
+import { esResidual } from "@/lib/creditos/saldado";
+import { idsResiduales } from "@/lib/creditos/saldar";
 import {
   diasEntre, esFecha, etiquetaMes, finDeMes, inicioDeMes, redondear, sumarDias, sumarMeses, sumarMesesFecha,
 } from "./fechas";
@@ -30,7 +32,7 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 
 export const ETIQUETAS_ESTADO: Record<number, string> = {
   0: "Pendiente", 1: "Documentos Recibidos", 2: "Desembolsado", 3: "Cobro Cartera",
-  4: "Cobro Jurídico", 5: "Terminado", 6: "Anulado",
+  4: "Cobro Jurídico", 5: "Terminado", 6: "Anulado", 7: "Saldado",
 };
 
 export interface FilaEstado { estado: number; label: string; cantidad: number; monto: number }
@@ -58,6 +60,8 @@ async function creditosActivos(): Promise<CreditoActivo[]> {
   // ORDER BY nombre_cliente ASC (orden alfabético en español)
   return filas
     .map((f) => ({ ...f, saldo_actual: f.saldo_actual === null ? null : n(f.saldo_actual) }))
+    // Los residuos ($40.000 o menos con todas las cuotas pagadas) no salen en mora, cartera ni proyección.
+    .filter((f) => !esResidual(f.estado, f.saldo_actual, f.ultimo_periodo, n(f.tiempo_meses)))
     .sort((a, b) => a.nombre_cliente.localeCompare(b.nombre_cliente, "es"));
 }
 
@@ -126,7 +130,8 @@ export interface ProximoVencer {
 export async function proximosAVencer(dias = 30): Promise<ProximoVencer[]> {
   const hoy = hoyBogota();
   const filas = await rpc<ProximoVencer[]>("inf_proximos_vencer", { p_hoy: hoy, p_hasta: sumarDias(hoy, dias) });
-  return filas.map((f) => ({ ...f, saldo: n(f.saldo) }));
+  const residuos = new Set(await idsResiduales());
+  return filas.map((f) => ({ ...f, saldo: n(f.saldo) })).filter((f) => !residuos.has(f.consecutivo));
 }
 
 // ───────────────────────────── Tasa de recuperación ─────────────────────────────

@@ -6,6 +6,7 @@ import { valorParaCancelar } from "@/lib/finanzas/proyeccion";
 import type { CobroSeguro } from "@/lib/finanzas/motor";
 import { leerFiltros } from "@/lib/documentos/filtros";
 import { noAutorizado, todas } from "@/lib/documentos/datos";
+import { idsResiduales } from "@/lib/creditos/saldar";
 
 /**
  * Exportaciones de pagos (presentadores/pagos.php):
@@ -59,8 +60,11 @@ export async function GET(req: Request) {
         .order("consecutivo").range(x, y),
     );
     type L = C & { fechaPago: string; periodo: number; cuota: number };
+    // Los residuos (todas las cuotas pagadas, $40.000 o menos) no se piden descontar por nómina;
+    // una última cuota real de valor bajo sí.
+    const residuos = new Set(await idsResiduales());
     const filas: L[] = creditos
-      .filter((c) => c.fecha_ultimo_pago && c.saldo !== null)
+      .filter((c) => c.fecha_ultimo_pago && c.saldo !== null && !residuos.has(c.consecutivo))
       .map((c) => {
         const fechaPago = Number(c.periodicidad) === 0 ? quincena : finMes;
         const total = valorParaCancelar({

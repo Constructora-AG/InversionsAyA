@@ -7,7 +7,8 @@ import type { CobroSeguro } from "@/lib/finanzas/motor";
 import { COBRO_SEGURO, cop, ESTADOS_CREDITO, fecha, hoyBogota, pct, PERIODICIDAD, TIPOS_CUENTA } from "@/lib/formato";
 import { Aviso, Dato, Encabezado, Sello } from "@/components/ui";
 import { BotonAccion } from "@/components/BotonAccion";
-import { desembolsar, eliminarPago, marcarDocumentosRecibidos } from "./acciones";
+import { desembolsar, eliminarPago, marcarDocumentosRecibidos, reabrirAccion, saldarAccion } from "./acciones";
+import { ESTADO_SALDADO, esResidual, SALDO_RESIDUAL_MAXIMO, saldoBajo } from "@/lib/creditos/saldado";
 import { datosRecalculo } from "./datos";
 import { FormularioPago } from "./FormularioPago";
 import { FormularioRecalculo } from "./FormularioRecalculo";
@@ -54,11 +55,16 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
   const cuotasTotales = Number(c.tiempo_meses) - periodosAbono.size;
 
   const est = ESTADOS_CREDITO[c.estado];
+  const saldado = c.estado === ESTADO_SALDADO;
+  // Residuo: saldo bajo con todas las cuotas pagadas (se oculta y se salda solo). Saldo bajo con
+  // cuotas pendientes: se sigue cobrando, pero el cargo autorizado puede saldarlo a mano.
+  const residual = esResidual(c.estado, c.saldo, c.periodo_ultimo_pago, Number(c.tiempo_meses));
+  const bajo = saldoBajo(c.estado, c.saldo);
   const activo = [2, 3, 4].includes(c.estado);
   const ultimoPago = filasPagos.at(-1);
   const pagado = filasPagos.reduce((a, p) => a + Number(p.amortizacion_cuota), 0);
   const unidad = c.periodicidad === 0 ? "quincenas" : "meses";
-  const puedeRecalcular = u.puede("credito_desembolso") && c.estado >= 2 && c.estado !== 6;
+  const puedeRecalcular = u.puede("credito_desembolso") && c.estado >= 2 && c.estado !== 6 && c.estado !== ESTADO_SALDADO;
   const recalculo = puedeRecalcular ? await datosRecalculo(id) : null;
   const verPagos = u.puede("pago_ver") || u.puede("credito_ver");
   const base = `/panel/creditos/${c.consecutivo}`;
@@ -93,7 +99,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
             <a className="enlace" href={`${base}/proyeccion-xlsx`}>Proyección (Excel)</a>
           </>
         )}
-        {c.estado === 5 && <a className="enlace" href={`${base}/paz-y-salvo`} target="_blank" rel="noopener">Paz y salvo (PDF)</a>}
+        {(c.estado === 5 || c.estado === ESTADO_SALDADO) && <a className="enlace" href={`${base}/paz-y-salvo`} target="_blank" rel="noopener">Paz y salvo (PDF)</a>}
         {activo && filasPagos.length > 0 && verPagos && (
           <form action={`${base}/liquidacion`} method="get" target="_blank" className="flex items-center gap-2">
             <label className="flex items-center gap-2">
@@ -109,8 +115,8 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
         <div className="min-w-0 space-y-12">
           <section aria-label="Condiciones">
             <dl className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-3 lg:grid-cols-4">
-              <Dato rotulo="Saldo actual">
-                <span className="cifra text-2xl">{c.saldo !== null ? cop(c.saldo) : "—"}</span>
+              <Dato rotulo="Saldo actual" nota={saldado ? `Residuo de ${cop(c.saldo ?? 0)} dado por pagado` : residual ? "Saldo residual" : undefined}>
+                <span className="cifra text-2xl">{saldado ? cop(0) : c.saldo !== null ? cop(c.saldo) : "—"}</span>
               </Dato>
               <Dato rotulo="Cuota" nota={PERIODICIDAD[c.periodicidad]}>{cop(c.valor_cuota)}</Dato>
               <Dato rotulo="Avance" nota={`de ${cuotasTotales} ${unidad}${periodosAbono.size ? ` · ${periodosAbono.size} ${periodosAbono.size === 1 ? "abono" : "abonos"} extra` : ""}`}>{cuotasPagadas} {cuotasPagadas === 1 ? "cuota pagada" : "cuotas pagadas"}</Dato>
@@ -174,7 +180,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
                           {p.periodo > 0 && verPagos && (
                             <a className="enlace" href={`/panel/pagos/${p.id}/comprobante`} target="_blank" rel="noopener">Comprobante</a>
                           )}
-                          {p.periodo > 0 && i === filasPagos.length - 1 && u.puede("pago_nuevo") && (
+                          {p.periodo > 0 && i === filasPagos.length - 1 && u.puede("pago_nuevo") && !saldado && (
                             <div className="mt-2 w-40">
                               <BotonAccion
                                 accion={eliminarPago.bind(null, c.consecutivo, p.id)}
@@ -295,13 +301,48 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
               puedeAbonar={u.puede("credito_desembolso")}
             />
           ) : (
-            <Aviso tono={c.estado === 5 ? "verde" : "ocre"}>
+            <Aviso tono={c.estado === 5 || saldado ? "verde" : "ocre"}>
               {c.estado === 5
                 ? "Crédito terminado: el saldo está en cero."
+                : saldado
+                  ? `Crédito saldado: el residuo de ${cop(c.saldo ?? 0)} se dio por pagado. No genera intereses ni mora.`
                 : !activo
                   ? `No se registran pagos en estado «${est?.nombre}».`
                   : "Su usuario no tiene permiso para registrar pagos."}
             </Aviso>
+          )}
+          {bajo && (
+            <div className="mt-6 space-y-3 border-l-[3px] border-ocre bg-ocre-claro/40 px-4 py-3 text-sm">
+              {residual ? (
+                <p>
+                  <strong>Saldo residual de {cop(c.saldo ?? 0)}.</strong> Ya se pagaron todas las cuotas del plan: el crédito no aparece en pagos,
+                  informes ni exportaciones y se puede dar por pagado.
+                </p>
+              ) : (
+                <p>
+                  <strong>Saldo de {cop(c.saldo ?? 0)}</strong> (${SALDO_RESIDUAL_MAXIMO.toLocaleString("es-CO")} o menos), pero aún quedan cuotas del plan:
+                  es un pago pendiente y se sigue cobrando. Solo márquelo como saldado si la empresa decide condonarlo.
+                </p>
+              )}
+              {u.puede("credito_desembolso") && (
+                <BotonAccion
+                  accion={saldarAccion.bind(null, c.consecutivo)}
+                  etiqueta="Marcar como saldado"
+                  variante="secundario"
+                  confirmar={`¿Dar por pagado el crédito #${c.consecutivo}? El residuo de ${cop(c.saldo ?? 0)} se condona: el crédito deja de generar intereses y mora y se puede expedir el paz y salvo.`}
+                />
+              )}
+            </div>
+          )}
+          {saldado && u.puede("credito_desembolso") && (
+            <div className="mt-4">
+              <BotonAccion
+                accion={reabrirAccion.bind(null, c.consecutivo)}
+                etiqueta="Reabrir crédito"
+                variante="secundario"
+                confirmar={`¿Reabrir el crédito #${c.consecutivo}? Vuelve a su estado anterior y el residuo de ${cop(c.saldo ?? 0)} vuelve a estar a cargo del cliente.`}
+              />
+            </div>
           )}
           {recalculo && recalculo.pagos.length > 0 && (
             <div className="mt-6">

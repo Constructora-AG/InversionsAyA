@@ -9,6 +9,7 @@ import { empresasConCreditos } from "@/lib/empresas-con-creditos";
 import { Exportaciones, FormularioExportar } from "../creditos/_compartido/FormularioExportar";
 import Form from "next/form";
 import { BotonFiltrar } from "@/components/BotonFiltrar";
+import { idsResiduales, sinIds } from "@/lib/creditos/saldar";
 
 export const metadata: Metadata = { title: "Pagos" };
 const POR_PAGINA = 100;
@@ -34,9 +35,12 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   // Por defecto del primer crédito al último; "desc" invierte la lista.
   const descendente = sp.orden === "desc";
 
-  // Solo créditos vigentes: activos (estados 2-4) con saldo actual mayor a 0, igual que
-  // el filtro "Activos" de Créditos. Los que ya quedaron en 0 se ocultan con todos sus pagos.
+  // Solo créditos vigentes: activos (estados 2-4) con saldo, igual que el filtro "Activos" de
+  // Créditos. Los saldados, en 0 o con residuo (saldo bajo con todas las cuotas pagadas) se ocultan
+  // con sus pagos; los residuos se revisan en Créditos → «Saldos residuales».
+  const excluir = sinIds(await idsResiduales());
   let vigentesQ = db().from("v_creditos").select("consecutivo").in("estado", [2, 3, 4]).gt("saldo", 0);
+  if (excluir) vigentesQ = vigentesQ.not("consecutivo", "in", excluir);
   if (empresa) vigentesQ = vigentesQ.eq("tipo_pagaduria", tipoEmpresa).eq("id_pagaduria", idEmpresa);
   const { data: vigData, error: vigError } = await vigentesQ.limit(10000);
   if (vigError) throw new Error(vigError.message);
@@ -93,7 +97,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     <>
       <Encabezado rotulo="Cartera" titulo="Pagos" acciones={u.puede("pago_nuevo") && <Link href="/panel/pagos/importar" className="boton">Importar pagos</Link>}>
         Recaudo de los créditos vigentes (con saldo) en el rango de fechas, del primer crédito desembolsado al último.
-        Los créditos con saldo en cero no se muestran. Por defecto, el mes en curso.
+        No se muestran los créditos con saldo en cero, saldados o con un residuo de $40.000 o menos con todas las cuotas pagadas (están en Créditos → «Saldos residuales»). Por defecto, el mes en curso.
       </Encabezado>
 
       <Exportaciones>
