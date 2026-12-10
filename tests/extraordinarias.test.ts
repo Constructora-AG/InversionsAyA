@@ -3,7 +3,7 @@ import { generarPlan, type ParametrosPlan } from "@/lib/finanzas/motor";
 import {
   esFechaDePago, fechaPagoAnterior, proyectarTrasAbono, simularPlanConExtraordinarias, type CuotaExtraordinaria,
 } from "@/lib/finanzas/extraordinarias";
-import { numerarCuotas } from "@/app/panel/creditos/[id]/abonos";
+import { numerarCuotas, sinAbonos } from "@/lib/creditos/abonos";
 
 const base: ParametrosPlan = {
   monto: 1_500_000, plazo: 24, interesEA: 24.5, corretaje: 10, fianza: 0, seguro: 0, cobroSeguro: 2, mensual: false, corretajeAnual: false,
@@ -214,11 +214,19 @@ describe("abono extraordinario real", () => {
 describe("numeración visible de los pagos", () => {
   it("los abonos no tienen número y las cuotas siguen 1, 2, 3…", () => {
     const pagos = [
-      { id: 10, periodo: 0 }, { id: 11, periodo: 1 }, { id: 12, periodo: 2 }, { id: 13, periodo: 3 }, // 13 = abono
-      { id: 14, periodo: 4 }, { id: 15, periodo: 5 }, { id: 16, periodo: 6 }, // 16 = abono
+      { id: 10, periodo: 0 }, { id: 11, periodo: 1 }, { id: 12, periodo: 2 }, { id: 13, periodo: 3, extraordinario: true },
+      { id: 14, periodo: 4 }, { id: 15, periodo: 5 }, { id: 16, periodo: 6, extraordinario: true },
       { id: 17, periodo: 7 },
     ];
-    const n = numerarCuotas(pagos, new Set([13, 16]));
+    const n = numerarCuotas(pagos);
     expect([11, 12, 13, 14, 15, 16, 17].map((id) => n.get(id))).toEqual([1, 2, null, 3, 4, null, 5]);
+  });
+
+  it("cuotas pagadas y plazo descuentan los abonos", () => {
+    // Último pago en el período interno 7 con 2 abonos: 5 cuotas pagadas.
+    expect(sinAbonos(7, 2)).toBe(5);
+    // Plazo interno 20 (período del abono + cuotas restantes) con 1 abono: 19 cuotas.
+    expect(sinAbonos(20, 1)).toBe(19);
+    expect(sinAbonos(null, 0)).toBe(0);
   });
 });

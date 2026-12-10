@@ -57,10 +57,10 @@ export async function GET(req: Request) {
         ["Valor cuota", plan.valorCuota],
         ...(simulacion
           ? ([
-              ["Cuotas extraordinarias (simuladas)", simulacion.totalExtraordinarias],
+              ["Cuotas extraordinarias pactadas", simulacion.totalExtraordinarias],
               ["Cuotas con extraordinarias", simulacion.cuotas],
               ["Cuota (sin cambio)", simulacion.valorCuota],
-              ["Nota", "Las extraordinarias son una simulación: no se guardan con la solicitud."],
+              ["Nota", "Las extraordinarias se guardan con la solicitud al crearla; al recibirlas se registran como abono extraordinario."],
             ] as [string, string | number][])
           : []),
       ] as [string, string | number][],

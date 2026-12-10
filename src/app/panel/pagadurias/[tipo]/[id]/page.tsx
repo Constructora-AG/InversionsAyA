@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Pagaduría" };
 
 interface Pagaduria {
   tipo: string; id: string; nombre: string; direccion: string; telefono: string; email: string; ciudad: string;
-  activo: number; clientes: number; morosos: number; con_credito: number;
+  activo: number; clientes: number; morosos: number; con_credito: number; dias_gracia_mora: number | null;
 }
 
 export default async function EditarPagaduria({
@@ -64,7 +64,7 @@ export default async function EditarPagaduria({
           soloLectura={!puedeEditar}
           valores={{
             tipo: pag.tipo, id: pag.id, nombre: pag.nombre, direccion: pag.direccion, telefono: pag.telefono,
-            email: pag.email, ciudad: pag.ciudad, activo: Number(pag.activo), lineas: habilitadas,
+            email: pag.email, ciudad: pag.ciudad, activo: Number(pag.activo), diasGraciaMora: pag.dias_gracia_mora, lineas: habilitadas,
           }}
         />
         {u.puede("pagaduria_eliminacion") && (

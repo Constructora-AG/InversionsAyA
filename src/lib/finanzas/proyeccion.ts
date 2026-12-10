@@ -4,6 +4,7 @@
  * siguienteFechaPagoProyeccion() y exportarExcelCarteraTodos().
  */
 import { diasEntre, tasaParaDias, type CobroSeguro } from "./motor";
+import { diasDeMora, plazoMora } from "@/lib/creditos/mora";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (a: number, m: number, d: number) => `${a}-${pad(m)}-${pad(d)}`;
@@ -88,8 +89,10 @@ export function valorParaCancelar(p: { saldo: number; fechaUltimoPago: string; f
 export interface FilaCarteraEntrada {
   fechaDesembolso: string;
   mensual: boolean;
-  /** Pagos ordenados por período, incluido el 0. */
-  pagos: { periodo: number; fecha: string; saldo: number }[];
+  /** Plazo de mora de la pagaduría del crédito; vacío = plazo general por periodicidad. */
+  diasGraciaMora?: number | null;
+  /** Pagos ordenados por período, incluido el 0. Los abonos extraordinarios no son cuotas. */
+  pagos: { periodo: number; fecha: string; saldo: number; extraordinario?: boolean | null }[];
   /** Tabla de amortización del crédito. */
   tabla: { periodo: number; capital: number }[];
 }
@@ -125,14 +128,22 @@ export function carteraAFecha(c: FilaCarteraEntrada, fechaCorte: string): FilaCa
   } else {
     primeraCuota = sumarDias(c.fechaDesembolso, dias);
   }
-  let diasMora = diasEntre(ultimaCuota, fechaCorte) - dias;
-  const cuotasVencidas = Math.floor(diasMora / dias + 1);
-  const corriente = c.tabla.find((t) => t.periodo === periodoActual)?.capital ?? 0;
+  const diasSinPago = diasEntre(ultimaCuota, fechaCorte);
+  // Cuotas cuyo plazo ya pasó desde el último pago; la mora solo empieza tras el plazo de mora.
+  const cuotasVencidas = Math.floor(diasSinPago / dias);
+  const diasMora = diasDeMora(diasSinPago, plazoMora(c.diasGraciaMora, c.mensual ? 1 : 0));
+  // Cuotas del plan sin los abonos extraordinarios: la cuota n es cuotasPlan[n - 1]. periodoActual
+  // cuenta cuotas desde el desembolso, así que se compara con cuotas, no con períodos internos.
+  const periodosAbono = new Set(c.pagos.filter((p) => p.extraordinario).map((p) => p.periodo));
+  const cuotasPlan = c.tabla.filter((t) => t.periodo > 0 && !periodosAbono.has(t.periodo)).sort((a, b) => a.periodo - b.periodo);
+  const cuotasPagadas = Math.max(0, ultimoPeriodoPagado - [...periodosAbono].filter((x) => x <= ultimoPeriodoPagado).length);
+  const corriente = cuotasPlan[periodoActual - 1]?.capital ?? 0;
   let d30 = 0, d60 = 0, d90 = 0, d90mas = 0;
   if (diasMora > 0) {
     let k = 0;
-    for (const t of c.tabla) {
-      if (t.periodo >= ultimoPeriodoPagado + 1 && t.periodo <= periodoActual) {
+    for (const [i, t] of cuotasPlan.entries()) {
+      const numero = i + 1;
+      if (numero >= cuotasPagadas + 1 && numero <= periodoActual) {
         if (k === 0) d30 = t.capital;
         if (k === 1) d60 = t.capital;
         if (k === 2) d90 = t.capital;
@@ -140,8 +151,6 @@ export function carteraAFecha(c: FilaCarteraEntrada, fechaCorte: string): FilaCa
         k++;
       }
     }
-  } else {
-    diasMora = 0;
   }
   return {
     primeraCuota, saldo, periodoActual, cuotasVencidas, diasMora,

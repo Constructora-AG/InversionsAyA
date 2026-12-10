@@ -18,7 +18,7 @@ export const INFORMES: DefInforme[] = [
   { slug: "saldo-cartera", nombre: "Saldo de cartera", grupo: "Cartera", filtros: [],
     descripcion: "Créditos activos con saldo, corretaje pendiente, cuotas y próxima cuota." },
   { slug: "mora", nombre: "Cartera en mora", grupo: "Mora", filtros: [],
-    descripcion: "Créditos cuyo último pago superó 15 días (quincenal) o 30 días (mensual)." },
+    descripcion: "Créditos cuyo último pago superó el plazo de mora: 15 días (quincenal), 31 días (mensual) o el plazo propio de su pagaduría." },
   { slug: "mora-rangos", nombre: "Mora por rangos", grupo: "Mora", filtros: [],
     descripcion: "Cartera en mora agrupada en 1–30, 31–60, 61–90 y más de 90 días." },
   { slug: "proximos-vencer", nombre: "Próximos a vencer", grupo: "Mora", filtros: ["dias"],

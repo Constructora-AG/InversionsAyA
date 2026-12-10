@@ -75,10 +75,16 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   historial de pagos, comprobante y paz y salvo; documentos para firmar de una solicitud nueva
   (pagaré con carta de instrucciones, contrato de libranza y libranza), llenos desde las plantillas
   de `src/lib/documentos/plantillas/`.
-- **Cuotas extraordinarias:** simulación en «Nueva solicitud» (pantalla, PDF y Excel de la
-  previsualización; no se guardan con la solicitud) y abonos extraordinarios en créditos vivos. La
-  extraordinaria es una fila aparte, sin número: no reemplaza cuotas ni cambia su valor; el crédito
-  termina antes. En créditos vivos se recalculan solo las cuotas futuras, sin tocar los pagos.
+- **Cuotas extraordinarias:** se pactan en «Nueva solicitud» y se guardan con ella
+  (`solicitudes_extraordinarias` y `solicitudes.primera_cuota`); salen en la ficha y en el PDF y el
+  Excel de la solicitud. Al recibir cada una se registra en el crédito como abono extraordinario
+  (`pagos.extraordinario`). La extraordinaria es una fila aparte, sin número: no reemplaza cuotas ni
+  cambia su valor; el crédito termina antes y se recalculan solo las cuotas futuras. El abono ocupa
+  un período interno (`pagos.periodo` no tiene huecos), pero no cuenta como cuota en cuotas pagadas,
+  plazo, cartera por edades, informes, exportaciones ni documentos (`v_pagos.numero_cuota`,
+  `v_creditos.abonos_extraordinarios`; ver `src/lib/creditos/abonos.ts`).
+- **Plazo de mora:** 15 días quincenal y 31 mensual desde el último pago, o el plazo propio de la
+  pagaduría (`pagadurias.dias_gracia_mora`, editable en su ficha). Ver `src/lib/creditos/mora.ts`.
 - **Créditos saldados y saldos residuales:** un residuo (saldo de $40.000 o menos con todas las
   cuotas del plan pagadas) no se muestra en pagos, lista de créditos, informes ni exportaciones y se
   revisa en Créditos → «Saldos residuales». Estado «Saldado» (7): el residuo se da por pagado, sin
@@ -102,10 +108,9 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   - Consecutivo propio del pagaré y de la libranza: hoy el número queda en blanco.
   - Domicilio y lugar de expedición de la cédula en la ficha del cliente: hoy también quedan en blanco.
   - Generarlos también desde la solicitud guardada y desde el crédito.
-- **Cuotas extraordinarias, parte que necesita cambios en la base:** guardar las pactadas con la
-  solicitud; que un abono no ocupe un número interno de período (hoy solo se oculta en la ficha del
-  crédito; cartera por edades, informes y exportaciones lo cuentan como cuota); guardar en `pagos` la
-  marca de abono (hoy queda en la bitácora).
+- **Cuotas extraordinarias:** editar las pactadas de una solicitud ya guardada (hoy se fijan al
+  crearla; si se modifican monto o plazo, la ficha avisa cuando ya no caben en el plan); «Recalcular
+  crédito» no distingue los abonos del plan.
 - **Créditos saldados, parte que necesita cambios en la base:** un permiso propio para saldar
   (hoy usa `credito_desembolso`); y que las funciones SQL de totales (resumen del panel, KPI de
   cartera, informe contable) excluyan también los residuos activos que aún no se saldan (los

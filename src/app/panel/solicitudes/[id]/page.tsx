@@ -9,6 +9,7 @@ import { BotonAccion } from "@/components/BotonAccion";
 import { anular } from "./acciones";
 import { FormularioEdicion } from "./FormularioEdicion";
 import type { CobroSeguro } from "@/lib/finanzas/motor";
+import { cargarPactadas, simularPactadas } from "@/lib/solicitudes/extraordinarias";
 
 export const metadata: Metadata = { title: "Solicitud" };
 
@@ -17,7 +18,7 @@ interface Solicitud {
   tipo_cliente: string; id_cliente: string; monto_solicitado: number; tiempo_meses: number; interes: number;
   corretaje: number; fianza: number; seguro: number; cobro_seguro: number; periodicidad: number; directo: number;
   valor_pagare: number; valor_cuota: number; valor_corretaje: number; valor_fianza: number; ingreso_promedio: number;
-  cuenta: string; tipo_cuenta: number;
+  cuenta: string; tipo_cuenta: number; primera_cuota: string | null;
   tipo_corretaje: string; id_corretaje: string; tipo_fianza: string; id_fianza: string; tipo_seguro: string; id_seguro: string;
   banco: number; lineas_creditos: { nombre: string; minimo_prestamo: number; maximo_prestamo: number; plazo_minimo: number; plazo_maximo: number; corretaje_anual: number } | null;
   pagadurias: { nombre: string } | null; clientes: { cargo: string; terceros: { nombre: string } | null } | null;
@@ -38,14 +39,20 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
   ) as Solicitud | null;
   if (!s) notFound();
 
-  const [planR, creditoR, bancoR] = await Promise.all([
+  const [planR, creditoR, bancoR, pactadas] = await Promise.all([
     db().from("tablas_amortizacion").select("periodo, intereses, capital, amortizacion_cuota, saldo, seguro").eq("solicitud", id).order("periodo"),
     db().from("creditos").select("consecutivo, estado").eq("solicitud", id).maybeSingle(),
     db().from("bancos").select("nombre").eq("id", s.banco).maybeSingle(),
+    cargarPactadas(id),
   ]);
   const banco = (ok(bancoR) as { nombre: string } | null)?.nombre;
   const plan = ok(planR) as { periodo: number; intereses: number; capital: number; amortizacion_cuota: number; saldo: number; seguro: number }[];
   const credito = ok(creditoR) as { consecutivo: number; estado: number } | null;
+  // Antes del desembolso el plan con las pactadas se calcula con las condiciones actuales (pueden haberse
+  // modificado); después, el crédito lleva sus propios abonos y el plan vigente está en su ficha.
+  const simulacion = pactadas.length && (!credito || credito.estado < 2)
+    ? simularPactadas(s, Number(s.lineas_creditos?.corretaje_anual) === 1, pactadas)
+    : null;
 
   const est = ESTADOS_SOLICITUD[s.estado];
   const decidible = s.estado === 0 || s.estado === 3;
@@ -111,6 +118,37 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
               <Dato rotulo="Crédito"><Link className="enlace" href={`/panel/creditos/${credito.consecutivo}`}>#{credito.consecutivo}</Link></Dato>
             )}
           </dl>
+
+          {pactadas.length > 0 && (
+            <section aria-labelledby="t-pactadas">
+              <h2 id="t-pactadas" className="cifra mb-1 text-xl">Cuotas extraordinarias pactadas</h2>
+              <p className="mb-4 text-xs text-tinta-3">
+                Pagos adicionales a capital en fechas exactas. No cambian la cuota: el crédito termina antes. Al recibir cada una se registra
+                en el crédito como «Abono extraordinario». Primera cuota: {fecha(s.primera_cuota)}.
+              </p>
+              <table className="tabla max-w-md">
+                <thead>
+                  <tr><th>Fecha</th><th className="num">Valor</th></tr>
+                </thead>
+                <tbody>
+                  {pactadas.map((x) => (
+                    <tr key={x.fecha}><td>{fecha(x.fecha)}</td><td className="num">{cop(x.valor)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              {simulacion?.ok && (
+                <p className="mt-3 text-sm">
+                  Con las extraordinarias el crédito se paga en <strong>{simulacion.plan.cuotas}</strong> de {s.tiempo_meses} cuotas
+                  (total pactado {cop(simulacion.plan.totalExtraordinarias)}). El PDF de la solicitud incluye el plan con ellas.
+                </p>
+              )}
+              {simulacion && !simulacion.ok && (
+                <div className="mt-3">
+                  <Aviso tono="ocre">Con las condiciones actuales de la solicitud las extraordinarias pactadas no se pueden ubicar en el plan: {simulacion.mensaje}</Aviso>
+                </div>
+              )}
+            </section>
+          )}
 
           <section aria-labelledby="t-plan">
             <h2 id="t-plan" className="cifra mb-4 text-xl">Plan de pagos</h2>

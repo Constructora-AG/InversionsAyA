@@ -121,7 +121,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
         <section aria-labelledby="t-atrasados" className="mt-14">
           <h2 id="t-atrasados" className="cifra mb-1 text-xl">Créditos con más días sin pago</h2>
           <p className="mb-5 text-xs text-tinta-3">
-            Mora: más de 15 días (quincenal) o 30 días (mensual) desde el último pago registrado.
+            Mora: más de 15 días (quincenal) o 31 días (mensual) desde el último pago registrado, o el plazo propio de la pagaduría si tiene uno (p. ej. ENSIS SECURITY, 60 días).
           </p>
           <table className="tabla">
             <thead>

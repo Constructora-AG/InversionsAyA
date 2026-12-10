@@ -50,7 +50,7 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
     });
   }, [linea, validacion, montoN, plazoN]);
 
-  // Simulación con cuotas extraordinarias (no se guarda con la solicitud).
+  // Plan con las cuotas extraordinarias pactadas (se guardan con la solicitud).
   const simulacion = useMemo(() => {
     const completas = extrasCompletas(extras);
     if (!plan || !linea || !completas.length) return null;
@@ -209,6 +209,9 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
                 alCambiarExtras={setExtras}
               />
               {simulacion && !simulacion.ok && <p role="alert" className="mb-4 text-sm text-terracota">{simulacion.mensaje}</p>}
+              {/* Lo que se guarda: solo extraordinarias completas y con un plan válido. */}
+              <input type="hidden" name="primera_cuota" value={sim ? primeraCuota : ""} />
+              <input type="hidden" name="extraordinarias" value={sim ? JSON.stringify(extrasCompletas(extras)) : "[]"} />
               {sim && (
                 <dl className="mb-5 grid grid-cols-2 gap-4 border-l-[3px] border-ocre bg-ocre-claro/40 px-4 py-3 text-sm sm:grid-cols-4">
                   <div><dt className="rotulo">Cuotas con extraordinarias</dt><dd className="mt-1 font-semibold">{sim.cuotas} de {plazoN}</dd></div>
@@ -316,7 +319,13 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
 
           {estado.error && <p role="alert" className="text-sm text-terracota">{estado.error}</p>}
           <div className="flex items-center gap-4 border-t-[1.5px] border-tinta pt-5">
-            <button className="boton" disabled={!plan || enviando}>{enviando ? "Guardando…" : "Guardar solicitud"}</button>
+            <button
+              className="boton"
+              disabled={!plan || enviando || simulacionInvalida}
+              title={simulacionInvalida ? "Corrija las cuotas extraordinarias o quítelas para guardar" : undefined}
+            >
+              {enviando ? "Guardando…" : "Guardar solicitud"}
+            </button>
             <button
               type="button"
               className="boton-sec"

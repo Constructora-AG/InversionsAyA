@@ -1,4 +1,5 @@
 import { usuarioActual } from "@/lib/auth/usuario";
+import { sinAbonos } from "@/lib/creditos/abonos";
 import { db } from "@/lib/db";
 import { responderExcel, type ColumnaExcel } from "@/lib/excel";
 import { hoyBogota } from "@/lib/formato";
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
   const hoy = hoyBogota();
 
   if ((q.get("tipo") ?? "fechas") === "fechas") {
-    type P = { id: number; credito: number; tipo_cliente: string; id_cliente: string; cliente: string; pagaduria: string; fecha: string; interes: number; periodo: number; seguro: number; intereses: number; capital: number; amortizacion_cuota: number; saldo: number };
+    type P = { id: number; credito: number; tipo_cliente: string; id_cliente: string; cliente: string; pagaduria: string; fecha: string; interes: number; periodo: number; seguro: number; intereses: number; capital: number; amortizacion_cuota: number; saldo: number; numero_cuota: number | null; extraordinario: boolean };
     const filas = await todas<P>((a, b) => {
       let c = db().from("v_reporte_pagos").select("*").gt("periodo", 0).gte("fecha", f.desde).lte("fecha", f.hasta);
       if (f.tipoPagaduria) c = c.eq("tipo_pagaduria", f.tipoPagaduria).eq("id_pagaduria", f.idPagaduria!);
@@ -35,14 +36,14 @@ export async function GET(req: Request) {
       { titulo: "Pagaduría", valor: (r) => r.pagaduria, ancho: 30 },
       { titulo: "Fecha", valor: (r) => r.fecha, formato: "fecha" },
       { titulo: "Interés (%)", valor: (r) => Number(r.interes) * 100, formato: "numero" },
-      { titulo: "Período", valor: (r) => r.periodo, formato: "numero" },
+      { titulo: "Cuota", valor: (r) => (r.extraordinario ? "Extraordinaria" : r.numero_cuota) },
       { titulo: "Seguro", valor: (r) => r.seguro, formato: "moneda" },
       { titulo: "Intereses", valor: (r) => r.intereses, formato: "moneda", ancho: 14 },
       { titulo: "Capital", valor: (r) => r.capital, formato: "moneda", ancho: 14 },
-      { titulo: "Cuota", valor: (r) => r.amortizacion_cuota, formato: "moneda", ancho: 14 },
+      { titulo: "Valor pagado", valor: (r) => r.amortizacion_cuota, formato: "moneda", ancho: 14 },
       { titulo: "Saldo", valor: (r) => r.saldo, formato: "moneda", ancho: 16 },
     ];
-    return responderExcel(`Pagos_${hoy.replace(/-/g, "")}.xlsx`, [{ nombre: "Pagos", columnas, filas, totales: ["Seguro", "Intereses", "Capital", "Cuota"] }]);
+    return responderExcel(`Pagos_${hoy.replace(/-/g, "")}.xlsx`, [{ nombre: "Pagos", columnas, filas, totales: ["Seguro", "Intereses", "Capital", "Valor pagado"] }]);
   }
 
   if (q.get("tipo") === "liquidacion") {
@@ -52,10 +53,10 @@ export async function GET(req: Request) {
     const finMes = `${a}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`;
     const quincena = d <= 15 ? `${hoy.slice(0, 8)}15` : finMes;
 
-    type C = { consecutivo: number; tipo_cliente: string; id_cliente: string; cliente: string; pagaduria: string; valor_cuota: number; interes: number; periodicidad: number; cobro_seguro: number; seguro: number; saldo: number | null; fecha_ultimo_pago: string | null; periodo_ultimo_pago: number | null };
+    type C = { consecutivo: number; tipo_cliente: string; id_cliente: string; cliente: string; pagaduria: string; valor_cuota: number; interes: number; periodicidad: number; cobro_seguro: number; seguro: number; saldo: number | null; fecha_ultimo_pago: string | null; periodo_ultimo_pago: number | null; abonos_extraordinarios: number };
     const creditos = await todas<C>((x, y) =>
       db().from("v_creditos")
-        .select("consecutivo, tipo_cliente, id_cliente, cliente, pagaduria, valor_cuota, interes, periodicidad, cobro_seguro, seguro, saldo, fecha_ultimo_pago, periodo_ultimo_pago")
+        .select("consecutivo, tipo_cliente, id_cliente, cliente, pagaduria, valor_cuota, interes, periodicidad, cobro_seguro, seguro, saldo, fecha_ultimo_pago, periodo_ultimo_pago, abonos_extraordinarios")
         .eq("tipo_pagaduria", f.tipoPagaduria!).eq("id_pagaduria", f.idPagaduria!).gte("estado", 2).lte("estado", 4)
         .order("consecutivo").range(x, y),
     );
@@ -71,7 +72,7 @@ export async function GET(req: Request) {
           saldo: Number(c.saldo), fechaUltimoPago: c.fecha_ultimo_pago!, fecha: fechaPago, interesEA: Number(c.interes),
           cobroSeguro: Number(c.cobro_seguro) as CobroSeguro, seguro: Number(c.seguro),
         });
-        return { ...c, fechaPago, periodo: (c.periodo_ultimo_pago ?? 0) + 1, cuota: total > Number(c.valor_cuota) ? Number(c.valor_cuota) : total };
+        return { ...c, fechaPago, periodo: sinAbonos(c.periodo_ultimo_pago, c.abonos_extraordinarios) + 1, cuota: total > Number(c.valor_cuota) ? Number(c.valor_cuota) : total };
       });
     const pagaduria = creditos[0]?.pagaduria ?? "";
     const columnas: ColumnaExcel<L>[] = [

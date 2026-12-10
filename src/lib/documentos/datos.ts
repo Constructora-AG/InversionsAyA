@@ -1,6 +1,7 @@
 import "server-only";
 import { db, ok } from "@/lib/db";
 import type { DatosCreditoDoc, PagoDoc } from "./pdfs";
+import { numerarCuotas } from "@/lib/creditos/abonos";
 
 /** Datos de un crédito para documentos (CreditosModelo::obtenerParaPagosReporte). */
 export async function cargarCreditoDoc(credito: number): Promise<DatosCreditoDoc | null> {
@@ -25,21 +26,26 @@ export async function cargarCreditoDoc(credito: number): Promise<DatosCreditoDoc
   };
 }
 
+/** Pagos del crédito con su número de cuota real (los abonos extraordinarios no llevan número). */
 export async function cargarPagos(credito: number): Promise<(PagoDoc & { id: number })[]> {
-  return (
-    ok(
-      await db()
-        .from("pagos")
-        .select("id, periodo, fecha, interes, intereses, seguro, capital, amortizacion_cuota, saldo")
-        .eq("credito", credito)
-        .order("periodo"),
-    ) as (PagoDoc & { id: number })[]
-  ).map((p) => ({
+  const pagos = ok(
+    await db()
+      .from("pagos")
+      .select("id, periodo, fecha, interes, intereses, seguro, capital, amortizacion_cuota, saldo, extraordinario")
+      .eq("credito", credito)
+      .order("periodo"),
+  ) as (PagoDoc & { id: number })[];
+  const numeros = numerarCuotas(pagos);
+  return pagos.map((p) => ({
     ...p,
     interes: Number(p.interes), intereses: Number(p.intereses), seguro: Number(p.seguro), capital: Number(p.capital),
     amortizacion_cuota: Number(p.amortizacion_cuota), saldo: Number(p.saldo),
+    extraordinario: Boolean(p.extraordinario), numero_cuota: numeros.get(p.id) ?? null,
   }));
 }
+
+/** Última cuota real pagada (sin contar abonos), para seguir numerando la proyección. */
+export const ultimaCuotaPagada = (pagos: PagoDoc[]) => pagos.filter((p) => p.periodo > 0 && !p.extraordinario).length;
 
 /** Trae todas las filas de una consulta paginando de 1.000 en 1.000 (límite de PostgREST). */
 export async function todas<T>(

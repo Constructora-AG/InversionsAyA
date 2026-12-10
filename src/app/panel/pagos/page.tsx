@@ -17,6 +17,8 @@ const POR_PAGINA = 100;
 interface Pago {
   id: number; credito: number; periodo: number; fecha: string; amortizacion_cuota: number; intereses: number;
   capital: number; seguro: number; saldo: number; cliente: string; tipo_cliente: string; id_cliente: string; pagaduria: string;
+  /** Número de cuota real (sin contar abonos); null en un abono extraordinario. */
+  numero_cuota: number | null; extraordinario: boolean;
 }
 
 export default async function Pagos({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; q?: string; pagina?: string; empresa?: string; orden?: string }> }) {
@@ -48,7 +50,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
 
   let consulta = db()
     .from("v_pagos")
-    .select("id,credito,periodo,fecha,amortizacion_cuota,intereses,capital,seguro,saldo,cliente,tipo_cliente,id_cliente,pagaduria", { count: "exact" })
+    .select("id,credito,periodo,fecha,amortizacion_cuota,intereses,capital,seguro,saldo,cliente,tipo_cliente,id_cliente,pagaduria,numero_cuota,extraordinario", { count: "exact" })
     .gt("periodo", 0)
     .gt("amortizacion_cuota", 0)
     .in("credito", vigentes)
@@ -170,7 +172,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
                     {p.cliente}
                     <span className="block text-xs text-tinta-3">{p.tipo_cliente} {p.id_cliente} · {p.pagaduria}</span>
                   </td>
-                  <td className="num text-xs">{p.periodo}</td>
+                  <td className="num text-xs">{p.extraordinario ? <span className="font-semibold uppercase tracking-wide text-ocre">Extra.</span> : p.numero_cuota}</td>
                   <td className="num font-semibold">{cop(p.amortizacion_cuota)}</td>
                   <td className="num">{cop(p.intereses)}</td>
                   <td className="num">{cop(p.capital)}</td>

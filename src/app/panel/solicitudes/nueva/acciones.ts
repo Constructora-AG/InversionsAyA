@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
+import { simularPlanConExtraordinarias, type CuotaExtraordinaria } from "@/lib/finanzas/extraordinarias";
 
 export interface Linea {
   id: number; nombre: string; interes: number; corretaje: number; fianza: number; seguro: number;
@@ -87,10 +88,23 @@ export async function crearSolicitud(_prev: EstadoSolicitud, form: FormData): Pr
     return { error: `El plazo debe estar entre ${linea.plazo_minimo} y ${linea.plazo_maximo} cuotas.` };
   }
 
-  const plan = generarPlan({
+  const parametros = {
     monto, plazo, interesEA: linea.interes, corretaje: linea.corretaje, fianza: linea.fianza, seguro: linea.seguro,
     cobroSeguro: linea.cobro_seguro as CobroSeguro, mensual: linea.periodicidad !== 0, corretajeAnual: linea.corretaje_anual === 1,
-  });
+  };
+  const plan = generarPlan(parametros);
+
+  // Extraordinarias pactadas: se validan aquí con el mismo motor que la pantalla, nunca se confía en el navegador.
+  const extras = leerExtraordinarias(form.get("extraordinarias"));
+  if (extras === null) return { error: "Las cuotas extraordinarias no son válidas. Revíselas e intente de nuevo." };
+  const primeraCuota = String(form.get("primera_cuota") ?? "");
+  if (new Set(extras.map((x) => x.fecha)).size !== extras.length) {
+    return { error: "Hay dos cuotas extraordinarias en la misma fecha: súmelas en una sola." };
+  }
+  if (extras.length) {
+    const sim = simularPlanConExtraordinarias(parametros, primeraCuota, extras);
+    if (!sim.ok) return { error: `Cuotas extraordinarias: ${sim.mensaje}` };
+  }
   const ultima = plan.tabla.at(-1)!;
   if (!(plan.valorPagare >= monto) || Math.abs(ultima.saldo) > Math.max(1, plan.valorPagare * 0.001)) {
     return { error: "Con estos parámetros la tabla de amortización no salda el crédito. Revise la línea." };
@@ -111,9 +125,31 @@ export async function crearSolicitud(_prev: EstadoSolicitud, form: FormData): Pr
     p_tipo_cuenta: [0, 1, 2].includes(tipoCuenta) ? tipoCuenta : 0,
     p_tabla: plan.tabla,
     p_usuario: u.usuario,
+    p_primera_cuota: extras.length ? primeraCuota : null,
+    p_extraordinarias: extras,
   });
   if (rpcError) return { error: rpcError.message };
 
   revalidatePath("/panel/solicitudes");
   redirect(`/panel/solicitudes/${data}?creada=1`);
+}
+
+/** Lista de extraordinarias enviada por el formulario (JSON). null si el formato no es válido. */
+function leerExtraordinarias(valor: FormDataEntryValue | null): CuotaExtraordinaria[] | null {
+  if (valor === null || valor === "") return [];
+  let datos: unknown;
+  try {
+    datos = JSON.parse(String(valor));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(datos) || datos.length > 60) return null;
+  const extras: CuotaExtraordinaria[] = [];
+  for (const x of datos) {
+    const fecha = String((x as { fecha?: unknown })?.fecha ?? "");
+    const valorExtra = Number((x as { valor?: unknown })?.valor);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !Number.isFinite(valorExtra) || valorExtra <= 0) return null;
+    extras.push({ fecha, valor: valorExtra });
+  }
+  return extras;
 }

@@ -25,7 +25,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       nombre: "Pagos",
       columnas: [
         { titulo: "Fecha", valor: (r: PagoDoc) => r.fecha, formato: "fecha" },
-        { titulo: "Período", valor: (r) => r.periodo, formato: "numero" },
+        { titulo: "Cuota", valor: (r) => (r.extraordinario ? "Extraordinaria" : r.numero_cuota ?? r.periodo) },
         { titulo: "Intereses", valor: (r) => r.intereses, formato: "moneda", ancho: 14 },
         { titulo: "Seguro", valor: (r) => r.seguro, formato: "moneda", ancho: 12 },
         { titulo: "Capital", valor: (r) => r.capital, formato: "moneda", ancho: 14 },

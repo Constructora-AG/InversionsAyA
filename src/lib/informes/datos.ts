@@ -5,6 +5,9 @@ import { exigirUsuario, type UsuarioActual } from "@/lib/auth/usuario";
 import { hoyBogota } from "@/lib/formato";
 import { esResidual } from "@/lib/creditos/saldado";
 import { idsResiduales } from "@/lib/creditos/saldar";
+import { diasDeMora, plazoMora } from "@/lib/creditos/mora";
+import { sinAbonos } from "@/lib/creditos/abonos";
+import { todas } from "@/lib/documentos/datos";
 import {
   diasEntre, esFecha, etiquetaMes, finDeMes, inicioDeMes, redondear, sumarDias, sumarMeses, sumarMesesFecha,
 } from "./fechas";
@@ -52,14 +55,18 @@ interface CreditoActivo {
   interes: number; seguro: number; cobro_seguro: number; valor_cuota: number; valor_corretaje: number;
   fecha_desembolso: string | null; tipo_cliente: string; id_cliente: string; nombre_cliente: string;
   tipo_pagaduria: string; id_pagaduria: string; nombre_pagaduria: string; nombre_linea: string;
+  /** Plazo de mora de la pagaduría (o el general), ya resuelto en SQL. */
+  dias_gracia_mora: number | null;
   total_cuotas: number; saldo_actual: number | null; fecha_ultimo_pago: string | null; ultimo_periodo: number | null;
+  /** Abonos extraordinarios: ocupan un período interno pero no son cuotas (ver lib/creditos/abonos). */
+  abonos: number;
 }
 
 async function creditosActivos(): Promise<CreditoActivo[]> {
   const filas = await rpc<CreditoActivo[]>("inf_creditos_activos");
   // ORDER BY nombre_cliente ASC (orden alfabético en español)
   return filas
-    .map((f) => ({ ...f, saldo_actual: f.saldo_actual === null ? null : n(f.saldo_actual) }))
+    .map((f) => ({ ...f, saldo_actual: f.saldo_actual === null ? null : n(f.saldo_actual), abonos: n(f.abonos) }))
     // Los residuos ($40.000 o menos con todas las cuotas pagadas) no salen en mora, cartera ni proyección.
     .filter((f) => !esResidual(f.estado, f.saldo_actual, f.ultimo_periodo, n(f.tiempo_meses)))
     .sort((a, b) => a.nombre_cliente.localeCompare(b.nombre_cliente, "es"));
@@ -76,20 +83,19 @@ export interface CreditoMora {
   periodicidad: number;
 }
 
-/** creditosEnMora(): días de mora = días desde el último pago − 15 (quincenal) / 30 (mensual). */
+/** creditosEnMora(): días de mora = días desde el último pago − plazo de mora de la pagaduría. */
 export async function creditosEnMora(): Promise<CreditoMora[]> {
   const hoy = hoyBogota();
   const res: CreditoMora[] = [];
   for (const c of await creditosActivos()) {
     const saldo = n(c.saldo_actual);
     if (saldo <= 0) continue;
-    const limite = c.periodicidad === 0 ? 15 : 30;
-    const diasMora = c.fecha_ultimo_pago ? diasEntre(c.fecha_ultimo_pago, hoy) - limite : 0;
+    const diasMora = c.fecha_ultimo_pago ? diasDeMora(diasEntre(c.fecha_ultimo_pago, hoy), plazoMora(c.dias_gracia_mora, c.periodicidad)) : 0;
     if (diasMora <= 0) continue;
     res.push({
       consecutivo: c.consecutivo, nombre_cliente: c.nombre_cliente, tipo_cliente: c.tipo_cliente, id_cliente: c.id_cliente,
       nombre_pagaduria: c.nombre_pagaduria, nombre_linea: c.nombre_linea, monto_solicitado: n(c.monto_solicitado),
-      saldo_actual: saldo, ultimo_periodo: n(c.ultimo_periodo), tiempo_meses: n(c.tiempo_meses), interes: n(c.interes),
+      saldo_actual: saldo, ultimo_periodo: sinAbonos(c.ultimo_periodo, c.abonos), tiempo_meses: sinAbonos(c.tiempo_meses, c.abonos), interes: n(c.interes),
       fecha_ultimo_pago: c.fecha_ultimo_pago, dias_mora: diasMora, estado: c.estado, estado_texto: textoEstado(c.estado),
       periodicidad: c.periodicidad,
     });
@@ -130,8 +136,21 @@ export interface ProximoVencer {
 export async function proximosAVencer(dias = 30): Promise<ProximoVencer[]> {
   const hoy = hoyBogota();
   const filas = await rpc<ProximoVencer[]>("inf_proximos_vencer", { p_hoy: hoy, p_hasta: sumarDias(hoy, dias) });
-  const residuos = new Set(await idsResiduales());
-  return filas.map((f) => ({ ...f, saldo: n(f.saldo) })).filter((f) => !residuos.has(f.consecutivo));
+  const [residuos, abonos] = await Promise.all([idsResiduales().then((ids) => new Set(ids)), abonosPorCredito()]);
+  return filas
+    .map((f) => {
+      const a = abonos.get(f.consecutivo) ?? 0;
+      return { ...f, saldo: n(f.saldo), ultima_cuota: sinAbonos(f.ultima_cuota, a), tiempo_meses: sinAbonos(f.tiempo_meses, a) };
+    })
+    .filter((f) => !residuos.has(f.consecutivo));
+}
+
+/** Abonos extraordinarios por crédito (pagos.extraordinario), para numerar cuotas sin contarlos. */
+async function abonosPorCredito(): Promise<Map<number, number>> {
+  const filas = await todas<{ credito: number }>((a, b) => db().from("pagos").select("credito").eq("extraordinario", true).range(a, b));
+  const m = new Map<number, number>();
+  for (const f of filas) m.set(f.credito, (m.get(f.credito) ?? 0) + 1);
+  return m;
 }
 
 // ───────────────────────────── Tasa de recuperación ─────────────────────────────
@@ -239,16 +258,17 @@ export async function saldoCartera(): Promise<FilaSaldoCartera[]> {
     const saldo = n(c.saldo_actual);
     if (saldo <= 0) continue;
     const diasPeriodo = c.periodicidad === 0 ? 15 : 30;
-    const pagadas = n(c.ultimo_periodo);
-    const restantes = Math.max(0, n(c.tiempo_meses) - pagadas);
-    const diasMora = c.fecha_ultimo_pago ? Math.max(0, diasEntre(c.fecha_ultimo_pago, hoy) - diasPeriodo) : 0;
+    // Sin contar los abonos extraordinarios (ocupan un período interno pero no son cuotas).
+    const pagadas = sinAbonos(c.ultimo_periodo, c.abonos);
+    const restantes = Math.max(0, n(c.tiempo_meses) - n(c.ultimo_periodo));
+    const diasMora = c.fecha_ultimo_pago ? diasDeMora(diasEntre(c.fecha_ultimo_pago, hoy), plazoMora(c.dias_gracia_mora, c.periodicidad)) : 0;
     const proxima = c.fecha_ultimo_pago ? sumarDias(c.fecha_ultimo_pago, diasPeriodo) : null;
-    const total = n(c.total_cuotas);
+    const total = sinAbonos(c.total_cuotas, c.abonos);
     const corPend = total > 0 ? redondear((n(c.valor_corretaje) / total) * restantes, 0) : 0;
     res.push({
       consecutivo: c.consecutivo, nombre_cliente: c.nombre_cliente, tipo_cliente: c.tipo_cliente, id_cliente: c.id_cliente,
       nombre_pagaduria: c.nombre_pagaduria, nombre_linea: c.nombre_linea, monto_solicitado: n(c.monto_solicitado),
-      interes: n(c.interes), tiempo_meses: n(c.tiempo_meses), periodicidad: c.periodicidad, fecha_desembolso: c.fecha_desembolso,
+      interes: n(c.interes), tiempo_meses: sinAbonos(c.tiempo_meses, c.abonos), periodicidad: c.periodicidad, fecha_desembolso: c.fecha_desembolso,
       saldo_actual: saldo, corretaje_pendiente: corPend, saldo_neto: saldo - corPend, cuotas_pagadas: pagadas,
       cuotas_restantes: restantes, fecha_ultimo_pago: c.fecha_ultimo_pago, proxima_cuota: proxima, dias_mora: diasMora,
       estado: c.estado, estado_texto: textoEstado(c.estado),
@@ -308,10 +328,10 @@ export async function proyeccionCobros(fi: string, ff: string) {
     const tasaAnual = n(cr.interes) / 100;
     const tasaPeriodo = cr.periodicidad === 1 ? Math.pow(1 + tasaAnual, 1 / 12) - 1 : Math.pow(1 + tasaAnual, 1 / 24) - 1;
     const seguroTasa = n(cr.cobro_seguro) === 0 ? n(cr.seguro) / 1_000_000 : 0;
-    const totalCuotas = n(cr.total_cuotas);
+    const totalCuotas = sinAbonos(cr.total_cuotas, cr.abonos);
     const corretajeCuota = totalCuotas > 0 ? redondear(n(cr.valor_corretaje) / totalCuotas, 2) : 0;
     let fechaActual = cr.fecha_ultimo_pago!;
-    let periodo = n(cr.ultimo_periodo);
+    let periodo = sinAbonos(cr.ultimo_periodo, cr.abonos);
 
     for (let i = 0; i < 600 && saldo > 0.5; i++) {
       const fechaPago = siguienteFechaPago(fechaActual, cr.periodicidad);
@@ -375,7 +395,10 @@ interface FilaCierreSql {
 }
 
 export async function cierreMes(fi: string, ff: string, tipoPag?: string | null, idPag?: string | null) {
-  const filas = await rpc<FilaCierreSql[]>("inf_cierre_mes", { p_fi: fi, p_ff: ff, p_tipo_pag: tipoPag || null, p_id_pag: idPag || null });
+  const [filas, abonos] = await Promise.all([
+    rpc<FilaCierreSql[]>("inf_cierre_mes", { p_fi: fi, p_ff: ff, p_tipo_pag: tipoPag || null, p_id_pag: idPag || null }),
+    abonosPorCredito(),
+  ]);
 
   const porMes = new Map<string, TotalesMes & { creditos: Set<number> }>();
   const porPag = new Map<string, { tipo: string; id: string; nombre: string; total: number; corretaje: number; creditos: Set<number> }>();
@@ -400,7 +423,7 @@ export async function cierreMes(fi: string, ff: string, tipoPag?: string | null,
     g.cuota += cuota; g.capital += cap; g.intereses += int; g.seguro += seg; g.corretaje += cor;
     detalle.push({
       consecutivo: r.consecutivo, nombre_cliente: r.nombre_cliente, nombre_pagaduria: r.nombre_pagaduria,
-      nombre_linea: r.nombre_linea, periodo: r.periodo, fecha: r.fecha_proyectada, ym, mes: etiquetaMes(ym),
+      nombre_linea: r.nombre_linea, periodo: sinAbonos(r.periodo, abonos.get(r.consecutivo)), fecha: r.fecha_proyectada, ym, mes: etiquetaMes(ym),
       cuota, capital: cap, intereses: int, seguro: seg, corretaje: cor, saldo: n(r.saldo),
     });
   }

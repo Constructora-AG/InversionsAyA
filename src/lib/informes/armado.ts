@@ -195,7 +195,7 @@ export async function armarInforme(slug: string, p: Parametros): Promise<Informe
         ],
         notas: [
           "Corretaje pendiente = valor del corretaje ÷ cuotas del plan × cuotas restantes (redondeado).",
-          "Días de mora = días desde el último pago menos 15 (quincenal) o 30 (mensual).",
+          "Días de mora = días desde el último pago menos el plazo de mora (15 días quincenal, 31 mensual, o el propio de la pagaduría).",
         ],
       };
     }
@@ -236,7 +236,7 @@ export async function armarInforme(slug: string, p: Parametros): Promise<Informe
             vacio: "No hay créditos en mora.",
           },
         ],
-        notas: ["Días de mora = días desde el último pago registrado menos 15 (quincenal) o 30 (mensual)."],
+        notas: ["Días de mora = días desde el último pago registrado menos el plazo de mora (15 días quincenal, 31 mensual, o el propio de la pagaduría)."],
       };
     }
 
@@ -261,7 +261,7 @@ export async function armarInforme(slug: string, p: Parametros): Promise<Informe
             totales: ["Créditos", "Saldo", "% del saldo en mora"],
           },
         ],
-        notas: ["Los días cuentan después del período de gracia (15 días quincenal, 30 mensual)."],
+        notas: ["Los días cuentan después del plazo de mora desde el último pago (15 días quincenal, 31 mensual, o el propio de la pagaduría)."],
       };
     }
 

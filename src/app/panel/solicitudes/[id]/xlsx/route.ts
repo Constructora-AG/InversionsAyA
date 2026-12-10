@@ -2,6 +2,7 @@ import { usuarioActual } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
 import { responderExcel } from "@/lib/excel";
 import { PERIODICIDAD } from "@/lib/formato";
+import { cargarPactadas } from "@/lib/solicitudes/extraordinarias";
 
 /** solicitudes.php · exportar_excel / creditos.php · exportar_excel (vistas/solicitudes.php → exportarExcel). */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +15,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     await db().from("tablas_amortizacion").select("periodo, interes, intereses, seguro, capital, amortizacion_cuota, saldo").eq("solicitud", id).order("periodo"),
   ) as { periodo: number; interes: number; intereses: number; seguro: number; capital: number; amortizacion_cuota: number; saldo: number }[];
   type R = (typeof plan)[number];
+  const pactadas = await cargarPactadas(id);
   return responderExcel(`Solicitud_${id}${s.credito ? `_Credito_${s.credito}` : ""}.xlsx`, [
     {
       nombre: `Plan ${PERIODICIDAD[s.periodicidad] ?? ""}`.trim(),
@@ -41,5 +43,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         ["Interés EA (%)", Number(s.interes)], ["Valor pagaré", Number(s.valor_pagare)], ["Valor cuota", Number(s.valor_cuota)],
       ] as [string, string | number][],
     },
+    ...(pactadas.length
+      ? [{
+          nombre: "Extraordinarias pactadas",
+          columnas: [
+            { titulo: "Fecha", valor: (r: (typeof pactadas)[number]) => r.fecha, formato: "fecha" as const },
+            { titulo: "Valor", valor: (r: (typeof pactadas)[number]) => r.valor, formato: "moneda" as const, ancho: 16 },
+          ],
+          filas: pactadas,
+          totales: ["Valor"],
+        }]
+      : []),
   ]);
 }

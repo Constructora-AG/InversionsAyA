@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { sinAbonos } from "@/lib/creditos/abonos";
 import Link from "next/link";
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
@@ -32,7 +33,7 @@ interface Fila {
   consecutivo: number; fecha: string; estado: number; cliente: string; tipo_cliente: string; id_cliente: string;
   pagaduria: string; linea: string; monto_solicitado: number; valor_cuota: number; saldo: number | null;
   fecha_desembolso: string | null; fecha_ultimo_pago: string | null; dias_sin_pago: number | null;
-  en_mora: boolean; periodicidad: number; tiempo_meses: number; periodo_ultimo_pago: number | null;
+  en_mora: boolean; periodicidad: number; tiempo_meses: number; periodo_ultimo_pago: number | null; abonos_extraordinarios: number;
 }
 
 export default async function Creditos({
@@ -73,7 +74,7 @@ export default async function Creditos({
   let consulta = db()
     .from("v_creditos")
     .select(
-      "consecutivo,fecha,estado,cliente,tipo_cliente,id_cliente,pagaduria,linea,monto_solicitado,valor_cuota,saldo,fecha_desembolso,fecha_ultimo_pago,dias_sin_pago,en_mora,periodicidad,tiempo_meses,periodo_ultimo_pago",
+      "consecutivo,fecha,estado,cliente,tipo_cliente,id_cliente,pagaduria,linea,monto_solicitado,valor_cuota,saldo,fecha_desembolso,fecha_ultimo_pago,dias_sin_pago,en_mora,periodicidad,tiempo_meses,periodo_ultimo_pago,abonos_extraordinarios",
       { count: "exact" },
     );
 
@@ -257,7 +258,7 @@ export default async function Creditos({
                     </td>
                     <td className="num">{cop(c.valor_cuota)}</td>
                     <td className="num text-xs text-tinta-2">
-                      {c.periodo_ultimo_pago ?? 0}/{c.tiempo_meses}
+                      {sinAbonos(c.periodo_ultimo_pago, c.abonos_extraordinarios)}/{sinAbonos(c.tiempo_meses, c.abonos_extraordinarios)}
                     </td>
                     <td className="whitespace-nowrap text-xs">
                       {fecha(c.fecha_ultimo_pago)}

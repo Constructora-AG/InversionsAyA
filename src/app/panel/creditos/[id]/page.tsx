@@ -12,7 +12,7 @@ import { ESTADO_SALDADO, esResidual, SALDO_RESIDUAL_MAXIMO, saldoBajo } from "@/
 import { datosRecalculo } from "./datos";
 import { FormularioPago } from "./FormularioPago";
 import { FormularioRecalculo } from "./FormularioRecalculo";
-import { idsAbonos, numerarCuotas } from "./abonos";
+import { numerarCuotas } from "@/lib/creditos/abonos";
 
 export const metadata: Metadata = { title: "Crédito" };
 
@@ -22,10 +22,10 @@ interface Credito {
   monto_solicitado: number; valor_pagare: number; valor_cuota: number; tiempo_meses: number;
   periodicidad: number; directo: number; interes: number; cobro_seguro: number; seguro: number; linea_credito: number;
   saldo: number | null; fecha_ultimo_pago: string | null; periodo_ultimo_pago: number | null;
-  dias_sin_pago: number | null; en_mora: boolean;
+  dias_sin_pago: number | null; en_mora: boolean; dias_mora: number | null;
 }
 interface FilaPlan { periodo: number; intereses: number; capital: number; amortizacion_cuota: number; saldo: number; seguro: number }
-interface Pago { id: number; periodo: number; fecha: string; intereses: number; capital: number; seguro: number; amortizacion_cuota: number; saldo: number; interes: number }
+interface Pago { id: number; periodo: number; fecha: string; intereses: number; capital: number; seguro: number; amortizacion_cuota: number; saldo: number; interes: number; extraordinario: boolean }
 
 export default async function DetalleCredito({ params }: { params: Promise<{ id: string }> }) {
   const u = await exigirUsuario("credito_ver");
@@ -35,20 +35,22 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
   const c = ok(await db().from("v_creditos").select("*").eq("consecutivo", id).maybeSingle()) as Credito | null;
   if (!c) notFound();
 
-  const [solicitud, plan, pagos, lineaCredito] = await Promise.all([
+  const [solicitud, plan, pagos, lineaCredito, pactadasR] = await Promise.all([
     db().from("solicitudes").select("corretaje, fianza, valor_corretaje, valor_fianza, banco, cuenta, tipo_cuenta").eq("consecutivo", c.solicitud).maybeSingle(),
     db().from("tablas_amortizacion").select("periodo, intereses, capital, amortizacion_cuota, saldo, seguro").eq("solicitud", c.solicitud).order("periodo"),
-    db().from("pagos").select("id, periodo, fecha, intereses, capital, seguro, amortizacion_cuota, saldo, interes").eq("credito", id).order("periodo"),
+    db().from("pagos").select("id, periodo, fecha, intereses, capital, seguro, amortizacion_cuota, saldo, interes, extraordinario").eq("credito", id).order("periodo"),
     db().from("lineas_creditos").select("corretaje_anual").eq("id", c.linea_credito).maybeSingle(),
+    db().from("solicitudes_extraordinarias").select("fecha, valor").eq("solicitud", c.solicitud).order("fecha"),
   ]);
+  const pactadas = (ok(pactadasR) as { fecha: string; valor: number }[]).map((x) => ({ fecha: x.fecha, valor: Number(x.valor) }));
   const s = ok(solicitud) as { corretaje: number; fianza: number; valor_corretaje: number; valor_fianza: number; banco: number; cuenta: string; tipo_cuenta: number } | null;
   const banco = s?.banco ? ((ok(await db().from("bancos").select("nombre").eq("id", s.banco).maybeSingle()) as { nombre: string } | null)?.nombre ?? null) : null;
   const filasPlan = ok(plan) as FilaPlan[];
   const filasPagos = ok(pagos) as Pago[];
   const corretajeAnual = Number((ok(lineaCredito) as { corretaje_anual: number } | null)?.corretaje_anual) === 1;
   // Abonos extraordinarios: fila aparte, sin número; las cuotas se numeran sin contarlos.
-  const abonos = await idsAbonos(id);
-  const numeroDePago = numerarCuotas(filasPagos, abonos);
+  const abonos = new Set(filasPagos.filter((x) => x.extraordinario).map((x) => x.id));
+  const numeroDePago = numerarCuotas(filasPagos);
   const periodosAbono = new Set(filasPagos.filter((x) => abonos.has(x.id)).map((x) => x.periodo));
   const numeroDePeriodo = (periodo: number) => periodo - [...periodosAbono].filter((x) => x < periodo).length;
   const cuotasPagadas = Math.max(0, (c.periodo_ultimo_pago ?? 0) - periodosAbono.size);
@@ -79,7 +81,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
         titulo={c.cliente}
         acciones={
           <>
-            {c.en_mora && <Sello tono="terracota">En mora · {c.dias_sin_pago} días</Sello>}
+            {c.en_mora && <Sello tono="terracota">En mora · {c.dias_mora} {c.dias_mora === 1 ? "día" : "días"}</Sello>}
             <Sello tono={est?.tono ?? "gris"}>{est?.nombre ?? c.estado}</Sello>
           </>
         }
@@ -200,6 +202,32 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
               </div>
             )}
           </section>
+
+          {pactadas.length > 0 && (
+            <section aria-labelledby="t-pactadas">
+              <h2 id="t-pactadas" className="cifra mb-1 text-xl">Cuotas extraordinarias pactadas</h2>
+              <p className="mb-4 text-xs text-tinta-3">
+                Acordadas en la solicitud. Cuando se reciba cada una, regístrela como «Abono extraordinario»: va completa a capital,
+                no cambia la cuota y el crédito termina antes.
+              </p>
+              <table className="tabla max-w-md">
+                <thead>
+                  <tr><th>Fecha</th><th className="num">Valor</th></tr>
+                </thead>
+                <tbody>
+                  {pactadas.map((x) => (
+                    <tr key={x.fecha}>
+                      <td>{fecha(x.fecha)}</td>
+                      <td className="num">{cop(x.valor)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-tinta-3">
+                Total pactado: {cop(pactadas.reduce((t, x) => t + x.valor, 0))} · Abonos extraordinarios registrados: {abonos.size}
+              </p>
+            </section>
+          )}
 
           <section aria-labelledby="t-plan">
             <h2 id="t-plan" className="cifra mb-1 text-xl">Plan de pagos</h2>

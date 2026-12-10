@@ -10,14 +10,14 @@ const f = (v: string | null | undefined) => fecha(v);
 /** Comprobante de pago (vistas/pagos.php → generarComprobantePDF). */
 export function ComprobantePago({ empresa, d, usuario }: {
   empresa: Empresa; usuario: string;
-  d: { id: number; credito: number; fecha: string; periodo: number; intereses: number; capital: number; seguro: number; amortizacion_cuota: number; saldo: number; cliente: string; tipo_cliente: string; id_cliente: string; linea: string; pagaduria: string };
+  d: { id: number; credito: number; fecha: string; periodo: number; numero_cuota?: number | null; extraordinario?: boolean | null; intereses: number; capital: number; seguro: number; amortizacion_cuota: number; saldo: number; cliente: string; tipo_cliente: string; id_cliente: string; linea: string; pagaduria: string };
 }) {
   return (
     <Document title={`Comprobante de pago ${d.id}`}>
       <Hoja empresa={empresa} titulo="COMPROBANTE DE PAGO" subtitulo={`Comprobante N.º ${d.id} · Fecha ${f(d.fecha)}`}>
         <View style={e.grilla}>
           <DatoPdf rotulo="Crédito N.º" valor={String(d.credito)} />
-          <DatoPdf rotulo="Cuota N.º" valor={String(d.periodo)} />
+          <DatoPdf rotulo="Cuota N.º" valor={etiquetaCuota(d, "Abono extraordinario")} />
           <DatoPdf rotulo="Cliente" valor={`${d.tipo_cliente} ${d.id_cliente} - ${d.cliente}`} ancho="50%" />
           <DatoPdf rotulo="Línea" valor={d.linea} ancho="50%" />
           <DatoPdf rotulo="Pagaduría" valor={d.pagaduria} ancho="50%" />
@@ -133,9 +133,9 @@ export function SolicitudPdf({ empresa, s, plan, credito, usuario, previsualizac
         <TablaPdf columnas={cols} filas={filas} />
         {extras.length > 0 && (
           <Text style={e.parrafo}>
-            Incluye {extras.length === 1 ? "una cuota extraordinaria simulada" : `${extras.length} cuotas extraordinarias simuladas`} (filas «Extra.»)
-            por {cop(extras.reduce((a, r) => a + Number(r.amortizacion_cuota), 0))}. Las fechas de las cuotas son estimadas desde la fecha de la
-            primera cuota indicada; las extraordinarias no se guardan con la solicitud.
+            Incluye {extras.length === 1 ? "una cuota extraordinaria pactada" : `${extras.length} cuotas extraordinarias pactadas`} (filas «Extra.»)
+            por {cop(extras.reduce((a, r) => a + Number(r.amortizacion_cuota), 0))}: van completas a capital, no cambian la cuota y el crédito
+            termina antes. Las fechas de las cuotas son estimadas desde la fecha de la primera cuota indicada.
           </Text>
         )}
         {previsualizacion && (
@@ -156,11 +156,20 @@ export interface DatosCreditoDoc {
   monto_solicitado: number; valor_pagare: number; valor_cuota: number; valor_corretaje: number; valor_fianza: number;
   banco: string | null; cuenta: string; tipo_cuenta: number;
 }
-export interface PagoDoc { periodo: number; fecha: string; interes: number; intereses: number; seguro: number; capital: number; amortizacion_cuota: number; saldo: number }
+export interface PagoDoc {
+  periodo: number; fecha: string; interes: number; intereses: number; seguro: number; capital: number; amortizacion_cuota: number; saldo: number;
+  /** Número de cuota real (sin contar abonos); null en un abono extraordinario. */
+  numero_cuota?: number | null;
+  extraordinario?: boolean | null;
+}
+
+/** Número de cuota visible de un pago; los abonos extraordinarios no llevan número. */
+export const etiquetaCuota = (r: { periodo: number; numero_cuota?: number | null; extraordinario?: boolean | null }, abono = "Extra.") =>
+  r.extraordinario ? abono : String(r.numero_cuota ?? r.periodo);
 
 const columnasPagos = [
   { titulo: "Fecha", ancho: 1.2, valor: (r: PagoDoc) => f(r.fecha) },
-  { titulo: "Período", ancho: 0.8, derecha: true, valor: (r: PagoDoc) => String(r.periodo) },
+  { titulo: "Cuota", ancho: 0.8, derecha: true, valor: (r: PagoDoc) => etiquetaCuota(r) },
   { titulo: "Tasa", ancho: 1, derecha: true, valor: (r: PagoDoc) => `${(Number(r.interes) * 100).toFixed(4)} %` },
   { titulo: "Intereses", ancho: 1.5, derecha: true, valor: (r: PagoDoc) => cop(r.intereses) },
   { titulo: "Seguro", ancho: 1.3, derecha: true, valor: (r: PagoDoc) => cop(r.seguro) },
@@ -253,7 +262,7 @@ export function LiquidacionPdf({ empresa, d, pagos, fechaLiquidacion, valorAPaga
   const columnas: { titulo: string; ancho: number; derecha?: boolean; valor: (r: PagoDoc) => string; total?: string }[] = [
     { titulo: "Fecha", ancho: 1.3, valor: (r) => f(r.fecha), total: "Totales" },
     { titulo: "T. Int.", ancho: 0.9, derecha: true, valor: (r) => pct(Number(r.interes) * 100) },
-    { titulo: "P.", ancho: 0.6, derecha: true, valor: (r) => String(r.periodo) },
+    { titulo: "P.", ancho: 0.6, derecha: true, valor: (r) => etiquetaCuota(r) },
     { titulo: "Interés", ancho: 1.6, derecha: true, valor: (r) => cop(r.intereses), total: cop(suma("intereses")) },
     ...(conSeguro ? [{ titulo: "Seguro", ancho: 1.4, derecha: true, valor: (r: PagoDoc) => cop(r.seguro), total: cop(suma("seguro")) }] : []),
     { titulo: "Capital", ancho: 1.6, derecha: true, valor: (r) => cop(r.capital), total: cop(suma("capital")) },
@@ -350,13 +359,13 @@ export function LiquidacionPdf({ empresa, d, pagos, fechaLiquidacion, valorAPaga
 export function ProyeccionPdf({ empresa, d, realizados, proyeccion, usuario }: {
   empresa: Empresa; usuario: string;
   d: { consecutivo: number; cliente: string; tipo_cliente: string; id_cliente: string; pagaduria: string; periodicidad: number; interes: number; valor_cuota: number };
-  realizados: { periodo: number; fecha: string; interes: number; intereses: number; seguro: number; capital: number; amortizacion_cuota: number; saldo: number }[];
+  realizados: PagoDoc[];
   proyeccion: FilaProyeccion[];
 }) {
-  type F = { periodo: number; fecha: string; interes: number; intereses: number; seguro: number; capital: number; cuota: number; saldo: number; tipo: string };
+  type F = { periodo: string; fecha: string; interes: number; intereses: number; seguro: number; capital: number; cuota: number; saldo: number; tipo: string };
   const filas: F[] = [
-    ...realizados.map((r) => ({ periodo: r.periodo, fecha: r.fecha, interes: Number(r.interes), intereses: Number(r.intereses), seguro: Number(r.seguro), capital: Number(r.capital), cuota: Number(r.amortizacion_cuota), saldo: Number(r.saldo), tipo: "Realizado" })),
-    ...proyeccion.map((r) => ({ ...r, tipo: "Proyectado" })),
+    ...realizados.map((r) => ({ periodo: etiquetaCuota(r), fecha: r.fecha, interes: Number(r.interes), intereses: Number(r.intereses), seguro: Number(r.seguro), capital: Number(r.capital), cuota: Number(r.amortizacion_cuota), saldo: Number(r.saldo), tipo: "Realizado" })),
+    ...proyeccion.map((r) => ({ ...r, periodo: String(r.periodo), tipo: "Proyectado" })),
   ];
   return (
     <Document title={`Proyección crédito ${d.consecutivo}`}>
@@ -364,7 +373,7 @@ export function ProyeccionPdf({ empresa, d, realizados, proyeccion, usuario }: {
         subtitulo={`Cliente: ${d.tipo_cliente} ${d.id_cliente} - ${d.cliente} · Pagaduría: ${d.pagaduria} · ${PERIODICIDAD[d.periodicidad]} · Tasa anual ${pct(d.interes)} · Cuota ${cop(d.valor_cuota)} · ${realizados.length} pagos realizados, ${proyeccion.length} cuotas proyectadas`}>
         <TablaPdf
           columnas={[
-            { titulo: "Período", ancho: 0.8, valor: (r: F) => String(r.periodo) },
+            { titulo: "Cuota", ancho: 0.8, valor: (r: F) => r.periodo },
             { titulo: "Fecha", ancho: 1.2, valor: (r) => f(r.fecha) },
             { titulo: "Tasa", ancho: 1, derecha: true, valor: (r) => `${(r.interes * 100).toFixed(4)} %` },
             { titulo: "Intereses", ancho: 1.4, derecha: true, valor: (r) => cop(r.intereses) },

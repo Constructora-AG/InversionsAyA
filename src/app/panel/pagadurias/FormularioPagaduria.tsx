@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { EstadoForm } from "@/lib/maestros/campos";
 import { PERIODICIDAD } from "@/lib/formato";
+import { DIAS_GRACIA_MORA } from "@/lib/creditos/mora";
 
 export interface ValoresPagaduria {
   tipo: string;
@@ -14,6 +15,7 @@ export interface ValoresPagaduria {
   email: string;
   ciudad: string;
   activo: number;
+  diasGraciaMora: number | null;
   lineas: number[];
 }
 
@@ -74,6 +76,23 @@ export function FormularioPagaduria({
             <option value="1">Activa</option>
             <option value="0">Inactiva</option>
           </select>
+        </label>
+        <label>
+          <span className="rotulo">Plazo de mora (días)</span>
+          <input
+            name="dias_gracia_mora"
+            type="number"
+            min={1}
+            max={365}
+            step={1}
+            inputMode="numeric"
+            defaultValue={valores?.diasGraciaMora ?? ""}
+            placeholder="General"
+            className="campo mt-1"
+          />
+          <span className="mt-1 block text-xs text-tinta-3">
+            Días sin pago antes de que un crédito de esta pagaduría entre en mora. Vacío = plazo general: {DIAS_GRACIA_MORA.quincenal} días quincenal, {DIAS_GRACIA_MORA.mensual} mensual.
+          </span>
         </label>
       </fieldset>
 

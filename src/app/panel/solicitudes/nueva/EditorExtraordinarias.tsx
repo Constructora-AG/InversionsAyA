@@ -11,8 +11,8 @@ const soloDigitos = (s: string) => s.replace(/\D/g, "");
 const miles = (s: string) => (soloDigitos(s) ? Number(soloDigitos(s)).toLocaleString("es-CO") : "");
 
 /**
- * Cuotas extraordinarias de una solicitud nueva (simulación). Los campos no tienen `name`:
- * no viajan con el formulario al guardar, solo alimentan la vista previa.
+ * Cuotas extraordinarias pactadas en una solicitud nueva. Los campos no tienen `name`: el
+ * formulario envía la lista completa en campos ocultos (ver FormularioSolicitud), ya validada.
  */
 export function EditorExtraordinarias({
   mensual,
@@ -34,12 +34,13 @@ export function EditorExtraordinarias({
   return (
     <div className="mb-5 border border-filete bg-hoja p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold">Cuotas extraordinarias <span className="font-normal text-tinta-3">(opcional · simulación)</span></h3>
+        <h3 className="font-semibold">Cuotas extraordinarias <span className="font-normal text-tinta-3">(opcional)</span></h3>
         <button type="button" className="boton-sec !py-1 text-sm" onClick={agregar}>+ Agregar extraordinaria</button>
       </div>
       <p className="mt-1 text-xs text-tinta-3">
         Pagos adicionales a capital en una fecha exacta. No reemplazan ninguna cuota ni cambian su valor: el crédito termina antes.
-        Se ven en este plan y en la previsualización en PDF y Excel, pero <strong>no se guardan con la solicitud</strong>.
+        Se guardan con la solicitud como extraordinarias pactadas y salen en el plan, en el PDF y en el Excel. Al recibir cada una,
+        se registra en el crédito como «Abono extraordinario».
       </p>
 
       {extras.length > 0 && (

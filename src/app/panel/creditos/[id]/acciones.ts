@@ -6,7 +6,6 @@ import { db, ok } from "@/lib/db";
 import { registrarPago, type CobroSeguro } from "@/lib/finanzas/motor";
 import { recalcularCredito, redondear2 } from "@/lib/finanzas/recalculo";
 import { proyectarTrasAbono } from "@/lib/finanzas/extraordinarias";
-import { accionAbono, idsAbonos } from "./abonos";
 import { ESTADO_SALDADO, esResidual } from "@/lib/creditos/saldado";
 import { reabrirCredito, saldarCredito, saldarResiduales } from "@/lib/creditos/saldar";
 import { hoyBogota } from "@/lib/formato";
@@ -180,14 +179,12 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
 
   let abonosPrevios = 0;
   if (!proyeccion) {
-    try {
-      abonosPrevios = (await idsAbonos(credito)).size;
-    } catch {
-      // Solo afecta el número que muestra el mensaje de confirmación.
-    }
+    // Solo afecta el número que muestra el mensaje de confirmación.
+    const { count } = await db().from("pagos").select("id", { count: "exact", head: true }).eq("credito", credito).eq("extraordinario", true);
+    abonosPrevios = count ?? 0;
   }
 
-  const { data: idPago, error } = await db().rpc("registrar_pago", {
+  const { error } = await db().rpc("registrar_pago", {
     p_credito: credito,
     p_periodo_anterior: ultimo.periodo,
     p_fecha: fechaPago,
@@ -200,6 +197,8 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
     p_seguro: r.seguro,
     p_terminado: r.terminado,
     p_usuario: u.usuario,
+    // La marca de abono queda en el mismo pago (pagos.extraordinario), en la misma transacción.
+    p_extraordinario: proyeccion !== null,
   });
   if (error) return { error: error.message };
 
@@ -208,16 +207,7 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   revalidatePath("/panel");
 
   if (proyeccion) {
-    // 1) Marca primero: si algo falla después, el pago ya se muestra como «Extraordinaria» y la numeración no se corre.
-    const marca = await db().rpc("guardar_log", {
-      p_usuario: u.usuario, p_modulo: "Pagos", p_accion: accionAbono(credito, Number(idPago)), p_extra: String(idPago),
-    });
-    if (marca.error) {
-      return {
-        error: `El pago quedó registrado como pago normal: no se pudo marcar como abono extraordinario (${marca.error.message}). Si debía ser un abono, elimínelo y regístrelo de nuevo.`,
-      };
-    }
-    // 2) Recálculo de las cuotas futuras.
+    // Recálculo de las cuotas futuras (el pago ya quedó marcado como abono).
     let fallo: string | null;
     try {
       fallo = await aplicarAbonoExtraordinario(credito, r.periodo, proyeccion, sol, u.usuario);
@@ -261,7 +251,7 @@ interface DatosSolicitudAbono {
  * Después de un abono extraordinario: reemplaza las cuotas futuras del plan y actualiza la cuota
  * y el plazo de la solicitud con recalcular_credito, pero SIN tocar los pagos registrados
  * (p_pagos vacío). Las filas ya pagadas del plan toman los valores reales de los pagos.
- * La marca de «extraordinario» se escribe antes, en registrarPagoAccion.
+ * La marca de «extraordinario» queda en el pago (pagos.extraordinario), escrita por registrar_pago.
  */
 async function aplicarAbonoExtraordinario(
   credito: number,

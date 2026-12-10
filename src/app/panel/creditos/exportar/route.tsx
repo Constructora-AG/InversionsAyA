@@ -1,6 +1,6 @@
 import { Document } from "@react-pdf/renderer";
 import { usuarioActual } from "@/lib/auth/usuario";
-import { db } from "@/lib/db";
+import { db, ok } from "@/lib/db";
 import { obtenerEmpresa } from "@/lib/empresa";
 import { aFecha, responderExcel, type ColumnaExcel } from "@/lib/excel";
 import { Hoja, responderPdf, TablaPdf } from "@/lib/pdf/base";
@@ -10,6 +10,7 @@ import { describirFiltros, leerFiltros } from "@/lib/documentos/filtros";
 import { noAutorizado, todas } from "@/lib/documentos/datos";
 import { ESTADO_SALDADO, SALDO_RESIDUAL_MAXIMO } from "@/lib/creditos/saldado";
 import { idsResiduales } from "@/lib/creditos/saldar";
+import { sinAbonos } from "@/lib/creditos/abonos";
 
 /**
  * Exportaciones de créditos (presentadores/creditos.php):
@@ -26,7 +27,18 @@ interface R {
   tipo_corretaje: string; id_corretaje: string; tercero_corretaje: string | null;
   tipo_fianza: string; id_fianza: string; tercero_fianza: string | null;
   tipo_seguro: string; id_seguro: string; tercero_seguro: string | null;
+  abonos_extraordinarios: number;
 }
+
+/**
+ * Plazo y última cuota en cuotas reales: los abonos extraordinarios ocupan un período interno
+ * pero no son cuotas (ver lib/creditos/abonos).
+ */
+const enCuotas = (r: R): R => ({
+  ...r,
+  tiempo_meses: sinAbonos(r.tiempo_meses, r.abonos_extraordinarios),
+  ultima_cuota: sinAbonos(r.ultima_cuota, r.abonos_extraordinarios),
+});
 
 const COBRO = ["Cuota", "Variable", "Fijo"];
 const ESTADO_CORTO: Record<number, string> = { 0: "Pendiente", 1: "D. Recibidos", 2: "Desembolsado", 3: "C. Cartera", 4: "C. Judicial", 5: "Terminado", 6: "Anulado", 7: "Saldado" };
@@ -42,11 +54,11 @@ export async function GET(req: Request) {
   const hoy = hoyBogota().replace(/-/g, "");
 
   if (tipo === "todos") {
-    const filas = await todas<R>((a, b) => {
+    const filas = (await todas<R>((a, b) => {
       let c = db().from("v_reporte_creditos").select("*").gte("fecha", f.desde).lte("fecha", f.hasta);
       if (f.tipoPagaduria) c = c.eq("tipo_pagaduria", f.tipoPagaduria).eq("id_pagaduria", f.idPagaduria!);
       return c.order("consecutivo", { ascending: false }).range(a, b);
-    });
+    })).map(enCuotas);
     const nombrePag = f.tipoPagaduria ? filas[0]?.pagaduria ?? null : null;
 
     if (q.get("formato") === "pdf") {
@@ -110,11 +122,11 @@ export async function GET(req: Request) {
   }
 
   if (tipo === "salidas" || tipo === "cartera") {
-    const filas = await todas<R>((a, b) =>
+    const filas = (await todas<R>((a, b) =>
       // Desembolsados: activos, terminados y saldados (los saldados también fueron desembolsados).
       db().from("v_reporte_creditos").select("*").gte("fecha", f.desde).lte("fecha", f.hasta).in("estado", [2, 3, 4, 5, ESTADO_SALDADO])
         .order("consecutivo", { ascending: false }).range(a, b),
-    );
+    )).map(enCuotas);
     const base: ColumnaExcel<R>[] = [
       { titulo: "# CRÉDITO", valor: (r) => r.consecutivo, formato: "numero" },
       { titulo: "TIPO DOCUMENTO", valor: (r) => r.tipo_cliente },
@@ -164,14 +176,18 @@ export async function GET(req: Request) {
     const fc = q.get("fecha_cartera");
     const fechaCorte = fc && /^\d{4}-\d{2}-\d{2}$/.test(fc) ? fc : hoyBogota();
     const ids = filas.map((r) => r.consecutivo);
-    const pagos: { credito: number; periodo: number; fecha: string; saldo: number }[] = [];
+    const pagos: { credito: number; periodo: number; fecha: string; saldo: number; extraordinario: boolean }[] = [];
     const tabla: { credito: number; periodo: number; capital: number }[] = [];
     for (let i = 0; i < ids.length; i += 150) {
       const grupo = ids.slice(i, i + 150);
-      pagos.push(...(await todas<(typeof pagos)[number]>((a, b) => db().from("pagos").select("credito, periodo, fecha, saldo").in("credito", grupo).order("credito").order("periodo").range(a, b))));
+      pagos.push(...(await todas<(typeof pagos)[number]>((a, b) => db().from("pagos").select("credito, periodo, fecha, saldo, extraordinario").in("credito", grupo).order("credito").order("periodo").range(a, b))));
       tabla.push(...(await todas<(typeof tabla)[number]>((a, b) => db().from("tablas_amortizacion").select("credito, periodo, capital").in("credito", grupo).order("credito").order("periodo").range(a, b))));
     }
     const residuos = new Set(await idsResiduales());
+    const plazos = new Map(
+      (ok(await db().from("pagadurias").select("tipo, id, dias_gracia_mora")) as { tipo: string; id: string; dias_gracia_mora: number | null }[])
+        .map((p) => [`${p.tipo}|${p.id}`, p.dias_gracia_mora]),
+    );
     type C = R & ReturnType<typeof carteraAFecha>;
     const conCartera: C[] = filas.map((r) => ({
       ...r,
@@ -179,7 +195,8 @@ export async function GET(req: Request) {
         {
           fechaDesembolso: (r.fecha_desembolso ?? r.fecha).slice(0, 10),
           mensual: Number(r.periodicidad) !== 0,
-          pagos: pagos.filter((p) => p.credito === r.consecutivo).map((p) => ({ periodo: p.periodo, fecha: p.fecha, saldo: Number(p.saldo) })),
+          diasGraciaMora: plazos.get(`${r.tipo_pagaduria}|${r.id_pagaduria}`),
+          pagos: pagos.filter((p) => p.credito === r.consecutivo).map((p) => ({ periodo: p.periodo, fecha: p.fecha, saldo: Number(p.saldo), extraordinario: p.extraordinario })),
           tabla: tabla.filter((t) => t.credito === r.consecutivo).map((t) => ({ periodo: t.periodo, capital: Number(t.capital) })),
         },
         fechaCorte,

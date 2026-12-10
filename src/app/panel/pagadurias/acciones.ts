@@ -19,6 +19,11 @@ async function guardar(nuevo: boolean, form: FormData): Promise<EstadoForm> {
   if (!id) return { error: "Escriba la identificación de la pagaduría." };
   if (!nombre) return { error: "El nombre es obligatorio" };
   if (!correoValido(email)) return { error: "El correo electrónico no es válido" };
+  const plazoTexto = texto(form, "dias_gracia_mora", 10);
+  const plazo = plazoTexto === "" ? null : Number(plazoTexto);
+  if (plazo !== null && !(Number.isInteger(plazo) && plazo >= 1 && plazo <= 365)) {
+    return { error: "El plazo de mora debe ser un número entero de días entre 1 y 365, o quedar vacío." };
+  }
 
   const { error } = await db().rpc("guardar_pagaduria", {
     p_nuevo: nuevo,
@@ -32,6 +37,7 @@ async function guardar(nuevo: boolean, form: FormData): Promise<EstadoForm> {
     p_activo: texto(form, "activo") === "0" ? 0 : 1,
     p_lineas: lineas,
     p_usuario: u.usuario,
+    p_dias_gracia_mora: plazo,
   });
   if (error) return { error: mensajeError(error) };
 
