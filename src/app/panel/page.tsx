@@ -10,6 +10,10 @@ import { etiquetaMes, ResumenMes } from "./_resumen/ResumenMes";
 interface Resumen {
   hoy: string;
   cartera: number;
+  /** Saldo separado (0074): capital + corretaje + fianza = cartera. */
+  cartera_capital: number;
+  cartera_corretaje: number;
+  cartera_fianza: number;
   activos: number;
   en_mora: number;
   saldo_mora: number;
@@ -20,7 +24,7 @@ interface Resumen {
   solicitudes_pendientes: number;
   creditos_por_desembolsar: number;
   recaudo_meses: { mes: string; total: number; pagos: number }[];
-  por_pagaduria: { pagaduria: string; creditos: number; saldo: number; en_mora: number }[];
+  por_pagaduria: { pagaduria: string; creditos: number; saldo: number; en_mora: number; capital: number; corretaje: number; fianza: number }[];
   mas_atrasados: { credito: number; cliente: string; pagaduria: string; saldo: number; dias: number; ultimo_pago: string }[];
 }
 
@@ -84,6 +88,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
 
   const maxRecaudo = Math.max(1, ...r.recaudo_meses.map((m) => Number(m.total)));
   const pctMora = r.cartera > 0 ? (Number(r.saldo_mora) / Number(r.cartera)) * 100 : 0;
+  const conFianza = Number(r.cartera_fianza) > 0;
   const [anio, mes] = r.hoy.split("-").map(Number);
 
   return (
@@ -96,7 +101,11 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
       {selector}
 
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-x-8 gap-y-7 lg:grid-cols-4">
-        <Cifra rotulo="Cartera vigente" valor={cop(r.cartera)} nota={`${num(r.activos)} créditos con saldo`} />
+        <Cifra
+          rotulo="Cartera vigente"
+          valor={cop(r.cartera)}
+          nota={`Capital ${cop(r.cartera_capital)} · Corretaje ${cop(r.cartera_corretaje)}${Number(r.cartera_fianza) > 0 ? ` · Fianza ${cop(r.cartera_fianza)}` : ""} · ${num(r.activos)} créditos con saldo`}
+        />
         <Cifra
           rotulo="En mora"
           tono="terracota"
@@ -147,12 +156,18 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
 
         <section aria-labelledby="t-pagadurias">
           <h2 id="t-pagadurias" className="cifra mb-1 text-xl">Cartera por pagaduría</h2>
-          <p className="mb-5 text-xs text-tinta-3">Créditos activos con saldo.</p>
+          <p className="mb-5 text-xs text-tinta-3">
+            Créditos activos con saldo. El saldo se separa en capital y corretaje por cobrar{conFianza ? " (y fianza)" : ""}, en proporción a las cuotas que faltan.
+          </p>
+          <div className="overflow-x-auto">
           <table className="tabla">
             <thead>
               <tr>
                 <th>Pagaduría</th>
                 <th className="num">Créditos</th>
+                <th className="num">Capital</th>
+                <th className="num">Corretaje</th>
+                {conFianza && <th className="num">Fianza</th>}
                 <th className="num">Saldo</th>
               </tr>
             </thead>
@@ -164,11 +179,15 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
                     {p.en_mora > 0 && <span className="block text-xs text-terracota">{p.en_mora} en mora</span>}
                   </td>
                   <td className="num">{p.creditos}</td>
-                  <td className="num">{cop(p.saldo)}</td>
+                  <td className="num">{cop(p.capital)}</td>
+                  <td className="num">{cop(p.corretaje)}</td>
+                  {conFianza && <td className="num">{cop(p.fianza)}</td>}
+                  <td className="num font-semibold">{cop(p.saldo)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       </div>
 

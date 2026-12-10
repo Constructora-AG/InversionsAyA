@@ -9,8 +9,9 @@ interface ResumenDelMes {
   recaudo: number; pagos: number; capital: number; intereses: number; seguro: number;
   abonos: number; abonos_n: number; recaudo_q1: number; recaudo_q2: number;
   desembolsos: number; creditos_nuevos: number; solicitudes: number;
-  cartera: number; activos: number; saldo_mora: number; en_mora: number;
-  por_pagaduria: { pagaduria: string; recaudo: number; pagos: number; desembolsos: number; cartera: number; en_mora: number }[];
+  cartera: number; cartera_capital: number; cartera_corretaje: number; cartera_fianza: number;
+  activos: number; saldo_mora: number; en_mora: number;
+  por_pagaduria: { pagaduria: string; recaudo: number; pagos: number; desembolsos: number; cartera: number; capital: number; corretaje: number; fianza: number; en_mora: number }[];
 }
 
 export const NOMBRES_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -22,6 +23,7 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
   const pctMora = r.cartera > 0 ? (Number(r.saldo_mora) / Number(r.cartera)) * 100 : 0;
   const maxQ = Math.max(1, Number(r.recaudo_q1), Number(r.recaudo_q2));
   const cierre = enCurso ? `hoy, ${fecha(r.fin)}` : fecha(r.fin);
+  const conFianza = Number(r.cartera_fianza) > 0;
 
   return (
     <>
@@ -29,7 +31,11 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
         <Cifra rotulo="Recaudo del mes" tono="verde" valor={cop(r.recaudo)}
           nota={`${num(r.pagos)} pagos${r.abonos_n ? ` · ${num(r.abonos_n)} abonos extra` : ""}`} />
         <Cifra rotulo="Desembolsos del mes" valor={cop(r.desembolsos)} nota={`${num(r.creditos_nuevos)} créditos nuevos · ${num(r.solicitudes)} solicitudes recibidas`} />
-        <Cifra rotulo={`Cartera al cierre (${cierre})`} valor={cop(r.cartera)} nota={`${num(r.activos)} créditos con saldo`} />
+        <Cifra
+          rotulo={`Cartera al cierre (${cierre})`}
+          valor={cop(r.cartera)}
+          nota={`Capital ${cop(r.cartera_capital)} · Corretaje ${cop(r.cartera_corretaje)}${conFianza ? ` · Fianza ${cop(r.cartera_fianza)}` : ""} · ${num(r.activos)} créditos con saldo`}
+        />
         <Cifra rotulo="En mora al cierre" tono="terracota" valor={cop(r.saldo_mora)}
           nota={`${num(r.en_mora)} créditos · ${pctMora.toFixed(1)} % de la cartera`} />
       </section>
@@ -66,7 +72,9 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
 
         <section aria-labelledby="t-pag-mes">
           <h2 id="t-pag-mes" className="cifra mb-1 text-xl">Por pagaduría</h2>
-          <p className="mb-5 text-xs text-tinta-3">Recaudo y desembolsos del mes; cartera y mora al cierre.</p>
+          <p className="mb-5 text-xs text-tinta-3">
+            Recaudo y desembolsos del mes; cartera y mora al cierre. La cartera se separa en capital y corretaje por cobrar{conFianza ? " (y fianza)" : ""}.
+          </p>
           {r.por_pagaduria.length === 0 ? (
             <Vacio>Sin movimiento en este mes.</Vacio>
           ) : (
@@ -77,6 +85,9 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
                     <th>Pagaduría</th>
                     <th className="num">Recaudo</th>
                     <th className="num">Desembolsos</th>
+                    <th className="num">Capital</th>
+                    <th className="num">Corretaje</th>
+                    {conFianza && <th className="num">Fianza</th>}
                     <th className="num">Cartera al cierre</th>
                   </tr>
                 </thead>
@@ -92,7 +103,10 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
                         {p.pagos > 0 && <span className="block text-xs text-tinta-3">{p.pagos} pagos</span>}
                       </td>
                       <td className="num">{cop(p.desembolsos)}</td>
-                      <td className="num">{cop(p.cartera)}</td>
+                      <td className="num">{cop(p.capital)}</td>
+                      <td className="num">{cop(p.corretaje)}</td>
+                      {conFianza && <td className="num">{cop(p.fianza)}</td>}
+                      <td className="num font-semibold">{cop(p.cartera)}</td>
                     </tr>
                   ))}
                 </tbody>
