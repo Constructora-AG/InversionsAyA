@@ -8,6 +8,7 @@ import { rutaClave } from "@/lib/maestros/consultas";
 import { usuraVigente } from "@/lib/maestros/usura";
 import { Aviso, Encabezado } from "@/components/ui";
 import { BotonAccion } from "@/components/BotonAccion";
+import { topeDePlazoPublico } from "@/lib/portal/datos";
 import { eliminarLinea, modificarLinea } from "../acciones";
 import { FormularioLinea, type ValoresLinea } from "../FormularioLinea";
 
@@ -33,6 +34,15 @@ export default async function EditarLinea({ params, searchParams }: { params: Pr
         .filter((p) => rel.some((r) => r.tipo_pagaduria === p.tipo && r.id_pagaduria === p.id))
     : [];
   const solicitudes = solR.count ?? 0;
+  // Política del sitio público (simulador y solicitud en línea): tope de plazo.
+  const tope = topeDePlazoPublico(Number(l.periodicidad));
+  const unidad = Number(l.periodicidad) === 0 ? "quincenas" : "meses";
+  const avisoPublico =
+    Number(l.plazo_minimo) > tope
+      ? `No aparece en el simulador ni en la solicitud en línea del sitio público: su plazo mínimo (${l.plazo_minimo} ${unidad}) supera el máximo permitido allí (${tope} ${unidad}).`
+      : Number(l.plazo_maximo) > tope
+        ? `En el simulador y la solicitud en línea del sitio público su plazo máximo se limita a ${tope} ${unidad} (política de la empresa). En el panel se mantiene ${l.plazo_maximo}.`
+        : null;
 
   return (
     <>
@@ -41,6 +51,7 @@ export default async function EditarLinea({ params, searchParams }: { params: Pr
         Usada en {num(solicitudes)} solicitud(es) · habilitada en {pags.length} pagaduría(s)
       </Encabezado>
 
+      {avisoPublico && <div className="mb-8"><Aviso tono="ocre">{avisoPublico}</Aviso></div>}
       {creada && <div className="mb-8"><Aviso tono="verde">La línea de crédito ha sido insertada exitosamente. Habilítela en las pagadurías que corresponda.</Aviso></div>}
 
       <div className="grid gap-12 xl:grid-cols-[1fr_20rem]">

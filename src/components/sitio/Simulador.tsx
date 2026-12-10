@@ -19,6 +19,11 @@ function pasoMonto(min: number, max: number) {
   return r > 20_000_000 ? 100_000 : r > 5_000_000 ? 50_000 : 10_000;
 }
 
+/** Plazo con el que abre el simulador: la mitad del máximo de la línea, dentro de su rango. */
+function plazoInicial(l: { plazo_minimo: number; plazo_maximo: number }) {
+  return Math.min(Math.max(Math.round(l.plazo_maximo / 2), l.plazo_minimo), l.plazo_maximo);
+}
+
 function porcentaje(v: number, min: number, max: number) {
   return max > min ? `${((v - min) / (max - min)) * 100}%` : "0%";
 }
@@ -49,7 +54,7 @@ export function Simulador({
   const l0 = pag?.lineas[0];
   const montoInicial = l0 ? Math.min(Math.max(2_000_000, l0.minimo_prestamo), l0.maximo_prestamo) : 2_000_000;
   const [monto, setMonto] = useState(montoInicial);
-  const [plazo, setPlazo] = useState(l0 ? Math.min(Math.max(12, l0.plazo_minimo), l0.plazo_maximo) : 12);
+  const [plazo, setPlazo] = useState(l0 ? plazoInicial(l0) : 12);
   const [textoMonto, setTextoMonto] = useState(montoInicial.toLocaleString("es-CO"));
 
   /** Al cambiar de línea, ajusta monto y plazo a sus rangos. */
@@ -59,7 +64,9 @@ export function Simulador({
     const m = Math.min(Math.max(monto, nueva.minimo_prestamo), nueva.maximo_prestamo);
     setMonto(m);
     setTextoMonto(m.toLocaleString("es-CO"));
-    setPlazo(Math.min(Math.max(plazo, nueva.plazo_minimo), nueva.plazo_maximo));
+    // Si cambia la periodicidad, el número no significa lo mismo (quincenas ↔ meses): se reinicia.
+    const mismaPeriodicidad = linea?.periodicidad === nueva.periodicidad;
+    setPlazo(mismaPeriodicidad ? Math.min(Math.max(plazo, nueva.plazo_minimo), nueva.plazo_maximo) : plazoInicial(nueva));
   }
 
   const plan = useMemo(() => {

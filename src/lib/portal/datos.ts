@@ -31,7 +31,32 @@ const CAMPOS =
 const aLinea = (l: Record<string, unknown>): LineaPortal =>
   Object.fromEntries(Object.entries(l).map(([k, v]) => [k, k === "nombre" ? String(v) : Number(v)])) as unknown as LineaPortal;
 
-/** Pagadurías activas con sus líneas habilitadas (pagaduría → líneas, como el portal original). */
+/**
+ * Política de la empresa para el sitio público (simulador y solicitud en línea): plazo máximo de
+ * 24 quincenas, es decir un año (12 meses en las líneas mensuales). En el panel cada línea
+ * conserva su propio plazo máximo.
+ */
+export const PLAZO_MAXIMO_PUBLICO = { quincenas: 24, meses: 12 } as const;
+
+/** Tope de plazo del sitio público según la periodicidad (0 = quincenal). */
+export const topeDePlazoPublico = (periodicidad: number) => (periodicidad === 0 ? PLAZO_MAXIMO_PUBLICO.quincenas : PLAZO_MAXIMO_PUBLICO.meses);
+
+/**
+ * Aplica el tope del sitio público. null si la línea no admite ningún plazo válido dentro del
+ * tope: su plazo mínimo lo supera, o sus plazos están vacíos o invertidos en la base.
+ */
+export function conTopeDePlazo(l: LineaPortal): LineaPortal | null {
+  const tope = topeDePlazoPublico(l.periodicidad);
+  const maximo = Math.min(l.plazo_maximo, tope);
+  if (!Number.isFinite(l.plazo_minimo) || !Number.isFinite(maximo) || l.plazo_minimo < 1 || maximo < l.plazo_minimo) return null;
+  return { ...l, plazo_maximo: maximo };
+}
+
+/**
+ * Pagadurías activas con sus líneas habilitadas (pagaduría → líneas, como el portal original),
+ * con el plazo limitado por la política del sitio público. Lo usan el simulador y la validación
+ * de la solicitud en línea, así que el tope también se aplica en el servidor.
+ */
 export async function catalogoPortal(): Promise<PagaduriaPortal[]> {
   const [pags, rel, lineas] = await Promise.all([
     db().from("pagadurias").select("tipo, id, nombre").eq("activo", 1).order("nombre"),
@@ -40,7 +65,7 @@ export async function catalogoPortal(): Promise<PagaduriaPortal[]> {
   ]);
   const ps = ok(pags) as { tipo: string; id: string; nombre: string }[];
   const rs = ok(rel) as { tipo_pagaduria: string; id_pagaduria: string; linea_credito: number }[];
-  const ls = (ok(lineas) as Record<string, unknown>[]).map(aLinea);
+  const ls = (ok(lineas) as Record<string, unknown>[]).map(aLinea).map(conTopeDePlazo).filter((l): l is LineaPortal => l !== null);
   const porId = new Map(ls.map((l) => [l.id, l]));
 
   return ps

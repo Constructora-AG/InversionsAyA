@@ -104,8 +104,6 @@ export async function enviarSolicitud(d: DatosSolicitud): Promise<ResultadoSolic
   }
   // Bot: responde como si todo hubiera salido bien, sin enviar nada.
   if (d.sitio_web) return { ok: true, mensaje: "Recibimos tu solicitud." };
-  if (!(await dentroDelLimite("solicitar", 5, 60 * 60))) return { ok: false, mensaje: MSJ_LIMITE };
-
   const cedula = String(d.cedula ?? "").replace(/\D/g, "");
   const monto = Math.round(Number(d.monto));
   const plazo = Number(d.plazo);
@@ -122,6 +120,10 @@ export async function enviarSolicitud(d: DatosSolicitud): Promise<ResultadoSolic
     return { ok: false, mensaje: `El plazo debe estar entre ${linea.plazo_minimo} y ${linea.plazo_maximo} ${unidad}.` };
   }
 
+  // El límite de intentos va después de las validaciones simples (un formulario desactualizado no
+  // gasta intentos) y antes de consultar la cédula (que no sirva para averiguar clientes).
+  if (!(await dentroDelLimite("solicitar", 5, 60 * 60))) return { ok: false, mensaje: MSJ_LIMITE };
+
   const cliente = await clienteEnPagaduria(pag.clave, cedula);
   if (!cliente) return { ok: false, mensaje: MSJ_NO_ENCONTRADO };
 
@@ -135,7 +137,10 @@ export async function enviarSolicitud(d: DatosSolicitud): Promise<ResultadoSolic
   const adjuntos: { nombre: string; contenido: Uint8Array; tipo: string }[] = [];
   for (const [i, ruta] of rutas.entries()) {
     const { data, error } = await db().storage.from(BUCKET).download(ruta);
-    if (error || !data) return { ok: false, mensaje: "No pudimos leer uno de tus archivos. Vuelve a adjuntarlo." };
+    if (error || !data) {
+      await db().storage.from(BUCKET).remove(rutas);
+      return { ok: false, mensaje: "No pudimos leer uno de tus archivos. Vuelve a adjuntarlo." };
+    }
     const bytes = new Uint8Array(await data.arrayBuffer());
     const esPdf = bytes.length > 4 && String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-";
     if (!esPdf || bytes.length > MAX_BYTES) {
