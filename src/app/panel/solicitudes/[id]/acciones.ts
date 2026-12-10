@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
+import { planConExtraordinariasPactadas, tablaParaGuardar } from "@/lib/finanzas/extraordinarias";
+import { cargarPactadas } from "@/lib/solicitudes/extraordinarias";
 import type { EstadoAccion } from "@/components/BotonAccion";
 
 function refrescar(solicitud: number) {
@@ -44,10 +46,10 @@ export async function modificarSolicitud(solicitud: number, _prev: EstadoAccion,
   const s = ok(
     await db()
       .from("solicitudes")
-      .select("estado, corretaje, fianza, cobro_seguro, periodicidad, lineas_creditos(minimo_prestamo, maximo_prestamo, plazo_minimo, plazo_maximo, corretaje_anual)")
+      .select("estado, corretaje, fianza, cobro_seguro, periodicidad, primera_cuota, lineas_creditos(minimo_prestamo, maximo_prestamo, plazo_minimo, plazo_maximo, corretaje_anual)")
       .eq("consecutivo", solicitud)
       .maybeSingle(),
-  ) as { estado: number; corretaje: number; fianza: number; cobro_seguro: number; periodicidad: number; lineas_creditos: { minimo_prestamo: number; maximo_prestamo: number; plazo_minimo: number; plazo_maximo: number; corretaje_anual: number } } | null;
+  ) as { estado: number; corretaje: number; fianza: number; cobro_seguro: number; periodicidad: number; primera_cuota: string | null; lineas_creditos: { minimo_prestamo: number; maximo_prestamo: number; plazo_minimo: number; plazo_maximo: number; corretaje_anual: number } } | null;
   if (!s) return { error: "La solicitud no existe." };
   if (![0, 3].includes(s.estado)) return { error: "Solo se modifican solicitudes pendientes o en proceso." };
 
@@ -85,27 +87,36 @@ export async function modificarSolicitud(solicitud: number, _prev: EstadoAccion,
     terceros[rol] = [tipo, id];
   }
 
-  const plan = generarPlan({
+  const parametros = {
     monto, plazo, interesEA: interes, corretaje: Number(s.corretaje), fianza: Number(s.fianza), seguro,
     cobroSeguro: Number(s.cobro_seguro) as CobroSeguro, mensual: Number(s.periodicidad) !== 0, corretajeAnual: Number(l.corretaje_anual) === 1,
-  });
+  };
+  const plan = generarPlan(parametros);
   const ultima = plan.tabla.at(-1)!;
   if (!(plan.valorPagare >= monto) || Math.abs(ultima.saldo) > Math.max(1, plan.valorPagare * 0.001)) {
     return { error: "Con estos parámetros la tabla de amortización no salda el crédito." };
+  }
+  // Con extraordinarias pactadas, la cuota se vuelve a calcular descontándolas (igual en todo el plazo).
+  const extras = await cargarPactadas(solicitud);
+  let pactado: { valorCuota: number; valorPagare: number; tabla: ReturnType<typeof tablaParaGuardar> } | null = null;
+  if (extras.length) {
+    const sim = planConExtraordinariasPactadas(parametros, s.primera_cuota ?? "", extras);
+    if (!sim.ok) return { error: `Con estas condiciones las extraordinarias pactadas no caben en el plan: ${sim.mensaje}` };
+    pactado = { valorCuota: sim.plan.valorCuota, valorPagare: sim.plan.valorPagare, tabla: tablaParaGuardar(sim.plan) };
   }
 
   const { data, error } = await db().rpc("modificar_solicitud", {
     p_solicitud: solicitud,
     p_estado: decision,
     p_datos: {
-      interes, seguro, tiempo_meses: plazo, monto_solicitado: monto, valor_cuota: plan.valorCuota,
-      valor_corretaje: plan.valorCorretaje, valor_fianza: plan.valorFianza, valor_pagare: plan.valorPagare,
+      interes, seguro, tiempo_meses: plazo, monto_solicitado: monto, valor_cuota: pactado?.valorCuota ?? plan.valorCuota,
+      valor_corretaje: plan.valorCorretaje, valor_fianza: plan.valorFianza, valor_pagare: pactado?.valorPagare ?? plan.valorPagare,
       banco, cuenta, tipo_cuenta: tipoCuenta,
       tipo_corretaje: terceros.corretaje[0], id_corretaje: terceros.corretaje[1],
       tipo_fianza: terceros.fianza[0], id_fianza: terceros.fianza[1],
       tipo_seguro: terceros.seguro[0], id_seguro: terceros.seguro[1],
     },
-    p_tabla: plan.tabla,
+    p_tabla: pactado?.tabla ?? plan.tabla,
     p_usuario: u.usuario,
   });
   if (error) return { error: error.message };

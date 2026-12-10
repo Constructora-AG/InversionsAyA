@@ -38,7 +38,7 @@ export async function GET(req: Request) {
         tipo_pagaduria: c ? String(c.tipo_pagaduria) : "", id_pagaduria: c ? String(c.id_pagaduria) : "", pagaduria: c ? String(c.pagaduria) : "",
         linea: String(l.nombre), periodicidad: Number(l.periodicidad), directo: Number(l.directo),
         interes: Number(l.interes), fianza: Number(l.fianza), corretaje: Number(l.corretaje), seguro: Number(l.seguro), cobro_seguro: Number(l.cobro_seguro),
-        monto_solicitado: monto, valor_pagare: plan.valorPagare, valor_cuota: plan.valorCuota,
+        monto_solicitado: monto, valor_pagare: r.b.simulacion?.valorPagare ?? plan.valorPagare, valor_cuota: r.b.simulacion?.valorCuota ?? plan.valorCuota,
       }}
       plan={
         r.b.simulacion

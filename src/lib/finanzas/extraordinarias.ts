@@ -1,13 +1,17 @@
 /**
  * Cuotas extraordinarias: pagos adicionales en una fecha exacta.
  *
- *  - simularPlanConExtraordinarias(): plan de una solicitud NUEVA con extraordinarias pactadas.
- *    Es una simulación (pantalla y previsualización PDF/Excel); no se guarda con la solicitud.
+ *  - planConExtraordinariasPactadas(): plan de una solicitud con extraordinarias PACTADAS. Por
+ *    decisión de la empresa (dic-2026), la cuota se calcula descontándolas: todas las cuotas bajan
+ *    por igual y el plazo se mantiene. Es el plan que se guarda con la solicitud.
+ *  - simularPlanConExtraordinarias(): el ciclo de cálculo. Por defecto mantiene la cuota y acorta
+ *    el plazo; con opciones.cuotaFija paga esa cuota en todo el plazo (lo usa la función anterior).
  *  - proyectarTrasAbono(): cuotas restantes de un crédito después de un abono extraordinario real.
+ *    Un abono NO pactado mantiene la cuota y acorta el plazo; el de un crédito con pactadas
+ *    (mantenerPlazo) mantiene cuota y plazo, porque el plan ya lo contaba.
  *
- * Regla de negocio: la extraordinaria va completa a capital (contrato de libranza, cláusula 3.3),
- * NO reemplaza ninguna cuota y NO cambia el valor de la cuota. Es una fila aparte, sin número:
- * las cuotas siguen su numeración y, como el saldo baja, el crédito termina antes.
+ * La extraordinaria va completa a capital (contrato de libranza, cláusula 3.3) y es una fila
+ * aparte, sin número: las cuotas siguen su numeración.
  *
  * Sin extraordinarias, simularPlanConExtraordinarias() da exactamente las mismas cuotas que
  * generarPlan() (ver tests/extraordinarias.test.ts): replica su ciclo, incluido el corretaje anual.
@@ -38,6 +42,10 @@ export interface FilaPlanExtra {
 
 export interface PlanConExtras {
   filas: FilaPlanExtra[];
+  /** Saldo que queda al final del plazo (solo con opciones.sinCierre; si no, 0). */
+  saldoFinal?: number;
+  /** Cuota del mismo plan sin extraordinarias (solo en planConExtraordinariasPactadas). */
+  cuotaSinExtras?: number;
   /** Cuotas normales del plan (menos que el plazo: las extraordinarias lo acortan). */
   cuotas: number;
   /** Valor de la cuota: el mismo antes y después de las extraordinarias. */
@@ -96,7 +104,15 @@ function plazoParaCuota(saldo: number, tope: number, tasa: number, seguroCuota: 
   return Number.POSITIVE_INFINITY;
 }
 
-export type ResultadoSimulacion = { ok: true; plan: PlanConExtras } | { ok: false; mensaje: string };
+/** `exceso`: el error depende de la cuota (con una cuota menor el saldo alcanzaría para la extraordinaria). */
+export type ResultadoSimulacion = { ok: true; plan: PlanConExtras } | { ok: false; mensaje: string; exceso?: boolean };
+
+export interface OpcionesSimulacion {
+  /** Cuota fija en todo el plazo (no se acorta el plazo ni se cambia la cuota con las extraordinarias). */
+  cuotaFija?: number;
+  /** No liquidar el saldo en la última cuota ni fallar si queda saldo: se informa en plan.saldoFinal. */
+  sinCierre?: boolean;
+}
 
 /**
  * Plan de una solicitud nueva con cuotas extraordinarias en fechas exactas.
@@ -109,6 +125,7 @@ export function simularPlanConExtraordinarias(
   p: ParametrosPlan,
   fechaPrimeraCuota: string,
   extraordinarias: CuotaExtraordinaria[],
+  opciones: OpcionesSimulacion = {},
 ): ResultadoSimulacion {
   if (!esFechaDePago(fechaPrimeraCuota, p.mensual)) {
     return {
@@ -144,7 +161,7 @@ export function simularPlanConExtraordinarias(
   let banderaCorretajeAnual: number = p.corretajeAnual ? 1 : 0;
   let recargas = 0;
   /** Cuota fija desde la primera extraordinaria (0 = todavía no hay ninguna). Líneas sin deriva. */
-  let cuotaFija = 0;
+  let cuotaFija = opciones.cuotaFija ?? 0;
   /** Plazo vigente: se acorta con cada extraordinaria en las líneas con deriva. */
   let plazoVigente = p.plazo;
   const deriva = tieneDeriva(p.cobroSeguro, p.mensual);
@@ -167,10 +184,12 @@ export function simularPlanConExtraordinarias(
     huboExtra = true;
     const cuotaPrevia = cuota || calcularCuota(saldo, tasa, plazoVigente - periodo + 1, seguroCuota, p.cobroSeguro);
     saldo = Math.max(0, saldo - x.valor);
-    if (deriva) {
-      if (saldo > 0) plazoVigente = Math.min(plazoVigente, periodo - 1 + plazoParaCuota(saldo, cuotaPrevia, tasa, seguroCuota, p.cobroSeguro, p.plazo));
-    } else if (!cuotaFija) {
-      cuotaFija = cuotaPrevia;
+    if (opciones.cuotaFija === undefined) {
+      if (deriva) {
+        if (saldo > 0) plazoVigente = Math.min(plazoVigente, periodo - 1 + plazoParaCuota(saldo, cuotaPrevia, tasa, seguroCuota, p.cobroSeguro, p.plazo));
+      } else if (!cuotaFija) {
+        cuotaFija = cuotaPrevia;
+      }
     }
     totalCapital += x.valor;
     totalCuotas += x.valor;
@@ -204,7 +223,7 @@ export function simularPlanConExtraordinarias(
       for (const x of dentro) {
         intereses += saldo * tasa * (diasEntre(desde, x.fecha) / diasPeriodo);
         const error = abonar(x, periodo);
-        if (error) return { ok: false, mensaje: error };
+        if (error) return { ok: false, mensaje: error, exceso: true };
         desde = x.fecha;
       }
       intereses += saldo * tasa * (diasEntre(desde, fechaFin) / diasPeriodo);
@@ -218,7 +237,7 @@ export function simularPlanConExtraordinarias(
       cuota = calcularCuota(saldo, tasa, plazoVigente - periodo + 1, seguroCuota, p.cobroSeguro);
     }
     // Con extraordinarias, la última cuota del plazo vigente liquida el saldo.
-    if (tolerancia && periodo === plazoVigente) cuota = saldo + intereses + seguroPeriodo;
+    if (tolerancia && periodo === plazoVigente && !opciones.sinCierre) cuota = saldo + intereses + seguroPeriodo;
 
     const capital = cuota - intereses - seguroPeriodo;
     saldo -= capital;
@@ -235,9 +254,9 @@ export function simularPlanConExtraordinarias(
     });
 
     for (const x of alCierre) {
-      if (saldo <= 0) return { ok: false, mensaje: `La extraordinaria del ${x.fecha} queda después de la última cuota del plan.` };
+      if (saldo <= 0) return { ok: false, mensaje: `La extraordinaria del ${x.fecha} queda después de la última cuota del plan.`, exceso: true };
       const error = abonar(x, periodo + 1);
-      if (error) return { ok: false, mensaje: error };
+      if (error) return { ok: false, mensaje: error, exceso: true };
     }
 
     fechaIni = fechaFin;
@@ -245,9 +264,9 @@ export function simularPlanConExtraordinarias(
   }
 
   if (pendientes.length) {
-    return { ok: false, mensaje: `La extraordinaria del ${pendientes[0].fecha} queda después de la última cuota del plan.` };
+    return { ok: false, mensaje: `La extraordinaria del ${pendientes[0].fecha} queda después de la última cuota del plan.`, exceso: saldo <= tolerancia };
   }
-  if (saldo > 0.005) {
+  if (saldo > 0.005 && !opciones.sinCierre) {
     return { ok: false, mensaje: `Con estas extraordinarias el plan termina con saldo pendiente (${Math.round(saldo).toLocaleString("es-CO")}). Revise los valores.` };
   }
 
@@ -255,6 +274,7 @@ export function simularPlanConExtraordinarias(
     ok: true,
     plan: {
       filas,
+      saldoFinal: Math.max(0, saldo),
       cuotas,
       // La cuota que se cobra después de las extraordinarias (sin extraordinarias, la primera).
       valorCuota: cuotaAplicada || (filas.find((f) => f.tipo === "cuota" && f.periodo === 1)?.cuota ?? 0),
@@ -266,6 +286,59 @@ export function simularPlanConExtraordinarias(
       totalExtraordinarias: totalExtra,
     },
   };
+}
+
+/**
+ * Plan con extraordinarias PACTADAS: la cuota se calcula descontándolas (decisión de la empresa,
+ * dic-2026). Busca la menor cuota fija que, con las extraordinarias en sus fechas, salda el crédito
+ * en el plazo pactado: todas las cuotas valen lo mismo (la última solo cierra centavos) y el plazo
+ * no cambia. Sin extraordinarias, el plan de siempre.
+ */
+export function planConExtraordinariasPactadas(
+  p: ParametrosPlan,
+  fechaPrimeraCuota: string,
+  extraordinarias: CuotaExtraordinaria[],
+): ResultadoSimulacion {
+  if (!extraordinarias.length) return simularPlanConExtraordinarias(p, fechaPrimeraCuota, []);
+  const cuotaSinExtras = generarPlan(p).valorCuota;
+  // Saldo que queda al final del plazo con esa cuota. Si la cuota es tan alta que el crédito se salda
+  // antes de una extraordinaria (o esta supera el saldo), cuenta como "alcanza": hay que bajarla.
+  const resto = (cuota: number) => {
+    const r = simularPlanConExtraordinarias(p, fechaPrimeraCuota, extraordinarias, { cuotaFija: cuota, sinCierre: true });
+    if (r.ok) return { ok: true as const, saldo: r.plan.saldoFinal ?? 0 };
+    return r.exceso ? { ok: true as const, saldo: 0 } : r;
+  };
+  // Cota superior: una cuota que salde el plazo (la del plan sin extraordinarias casi siempre basta).
+  let alto = cuotaSinExtras;
+  for (let i = 0; i < 20; i++) {
+    const r = resto(alto);
+    if (!r.ok) return r;
+    if (r.saldo <= 0.5) break;
+    alto *= 1.25;
+  }
+  let bajo = 0;
+  for (let i = 0; i < 60 && alto - bajo > 0.005; i++) {
+    const medio = (bajo + alto) / 2;
+    const r = resto(medio);
+    if (!r.ok) return r;
+    if (r.saldo <= 0.5) alto = medio;
+    else bajo = medio;
+  }
+  const cuota = Math.ceil(alto * 100) / 100;
+  const final = simularPlanConExtraordinarias(p, fechaPrimeraCuota, extraordinarias, { cuotaFija: cuota });
+  if (!final.ok) return final;
+  return { ok: true, plan: { ...final.plan, valorCuota: cuota, cuotaSinExtras } };
+}
+
+/**
+ * Filas del plan que se guardan en tablas_amortizacion: solo las cuotas (incluido el período 0),
+ * sin las filas de las extraordinarias, que se guardan aparte (solicitudes_extraordinarias). El
+ * saldo de cada cuota ya refleja las extraordinarias anteriores.
+ */
+export function tablaParaGuardar(plan: PlanConExtras) {
+  return plan.filas
+    .filter((f): f is FilaPlanExtra & { periodo: number } => f.tipo === "cuota" && f.periodo !== null)
+    .map((f) => ({ periodo: f.periodo, interes: f.interes, intereses: f.intereses, capital: f.capital, cuota: f.cuota, saldo: f.saldo, seguro: f.seguro }));
 }
 
 // ───────────────────────── Abonos extraordinarios reales ─────────────────────────
@@ -290,6 +363,12 @@ export interface EntradaAbono {
    * 24 quincenal), sobre el saldo que haya en esa cuota, es decir, después del abono.
    */
   corretajeAnual?: { porcentaje: number; cuotasPagadas: number } | null;
+  /**
+   * Crédito con extraordinarias pactadas: su cuota ya se calculó descontándolas, así que al
+   * recibir una se mantienen la cuota y el plazo (las cuotas que faltan, a cuota fija; la última
+   * cierra lo que quede, más si la extraordinaria llegó incompleta o tarde).
+   */
+  mantenerPlazo?: boolean;
 }
 
 export interface FilaProyectada {
@@ -329,8 +408,10 @@ export function proyectarTrasAbono(e: EntradaAbono): ResultadoAbono {
     ? { cuota: aniversario - e.corretajeAnual.cuotasPagadas, tasa: e.corretajeAnual.porcentaje / 100 }
     : null;
   // Con recargo y cuota fija, las cuotas se cuentan hasta saldar (el recargo puede agregar alguna).
-  const n = recargo && !deriva ? pendientes : necesarias;
-  if (!Number.isFinite(necesarias) || necesarias > pendientes) {
+  // Con pactadas se mantiene el plazo: todas las cuotas que faltan, a cuota fija.
+  const fija = !deriva || e.mantenerPlazo;
+  const n = e.mantenerPlazo || (recargo && !deriva) ? pendientes : necesarias;
+  if (!e.mantenerPlazo && (!Number.isFinite(necesarias) || necesarias > pendientes)) {
     return {
       ok: false,
       mensaje: `Con la cuota vigente el saldo no se paga en las ${pendientes} cuotas que faltan (el crédito está atrasado o el plazo ya se cumplió). Registre el pago sin marcarlo como extraordinario y use «Recalcular crédito».`,
@@ -350,7 +431,7 @@ export function proyectarTrasAbono(e: EntradaAbono): ResultadoAbono {
     const seguro = saldo * seguroTasa;
     let cuota: number;
     if (i === n) cuota = saldo + intereses + seguro; // la última liquida el saldo restante
-    else if (deriva) cuota = saldo < cuotaPrev ? saldo + intereses + seguro : calcularCuota(saldo, tasa, n - i + 1, seguroCuota, e.cobroSeguro);
+    else if (!fija) cuota = saldo < cuotaPrev ? saldo + intereses + seguro : calcularCuota(saldo, tasa, n - i + 1, seguroCuota, e.cobroSeguro);
     else cuota = Math.min(e.valorCuota, saldo + intereses + seguro);
     cuotaPrev = cuota;
     const capital = cuota - intereses - seguro;
@@ -358,6 +439,6 @@ export function proyectarTrasAbono(e: EntradaAbono): ResultadoAbono {
     filas.push({ periodo: e.periodoAbono + i, interes: tasa, intereses, capital, cuota, saldo: saldo > 0 ? saldo : 0, seguro });
   }
   // En las líneas con deriva se informa la cuota que efectivamente queda (no supera la vigente).
-  const valorCuota = deriva ? (filas[0]?.cuota ?? e.valorCuota) : e.valorCuota;
+  const valorCuota = !fija ? (filas[0]?.cuota ?? e.valorCuota) : e.valorCuota;
   return { ok: true, filas, valorCuota, cuotasRestantes: filas.length, nuevoTiempo: e.periodoAbono + filas.length, recargaCorretaje };
 }

@@ -1,12 +1,13 @@
 import "server-only";
 import { db, ok } from "@/lib/db";
 import type { CobroSeguro } from "@/lib/finanzas/motor";
-import { simularPlanConExtraordinarias, type CuotaExtraordinaria, type ResultadoSimulacion } from "@/lib/finanzas/extraordinarias";
+import { planConExtraordinariasPactadas, type CuotaExtraordinaria, type ResultadoSimulacion } from "@/lib/finanzas/extraordinarias";
 
 /**
  * Cuotas extraordinarias PACTADAS en una solicitud guardada (tabla solicitudes_extraordinarias,
- * migración 0072). Son lo acordado al firmar: no cambian la tabla de amortización guardada; cuando
- * se recibe cada una se registra en el crédito como abono extraordinario y ahí se recalcula el plan.
+ * migración 0072). La cuota del plan guardado ya se calculó descontándolas (igual en todo el plazo);
+ * cuando se recibe cada una se registra en el crédito como abono extraordinario y se mantienen
+ * la cuota y el plazo.
  */
 export async function cargarPactadas(solicitud: number): Promise<CuotaExtraordinaria[]> {
   const filas = ok(
@@ -21,9 +22,9 @@ export interface CondicionesSolicitud {
   cobro_seguro: number; periodicidad: number; primera_cuota: string | null;
 }
 
-/** Plan con las extraordinarias pactadas, con las condiciones actuales de la solicitud. */
+/** Plan con las extraordinarias pactadas (cuota reducida), con las condiciones actuales de la solicitud. */
 export function simularPactadas(s: CondicionesSolicitud, corretajeAnual: boolean, pactadas: CuotaExtraordinaria[]): ResultadoSimulacion {
-  return simularPlanConExtraordinarias(
+  return planConExtraordinariasPactadas(
     {
       monto: Number(s.monto_solicitado), plazo: Number(s.tiempo_meses), interesEA: Number(s.interes), corretaje: Number(s.corretaje),
       fianza: Number(s.fianza), seguro: Number(s.seguro), cobroSeguro: Number(s.cobro_seguro) as CobroSeguro,

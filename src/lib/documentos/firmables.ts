@@ -124,7 +124,8 @@ export async function llenarLibranza(b: Borrador, d: DatosFirmables): Promise<Ui
   const [anio, mes, dia] = d.fecha.split("-");
   const mensual = Number(b.linea.periodicidad) !== 0;
   const unidad = mensual ? (b.plazo === 1 ? "mes" : "meses") : b.plazo === 1 ? "quincena" : "quincenas";
-  const cuota = Math.round(b.plan.valorCuota);
+  // Con extraordinarias pactadas, la cuota que se descuenta por nómina es la reducida.
+  const cuota = Math.round(b.simulacion?.valorCuota ?? b.plan.valorCuota);
   const documento = /^\d+$/.test(d.documento) ? Number(d.documento) : d.documento;
   const fuente = { size: 9, color: { argb: "FF000000" }, name: "Calibri", family: 2 };
 
@@ -137,7 +138,7 @@ export async function llenarLibranza(b: Borrador, d: DatosFirmables): Promise<Ui
   ws.getCell("D9").value = b.plazo;
   ws.getCell("B10").value = `Valor máximo de cuota ${mensual ? "Mensual" : "Quincenal"}:`;
   ws.getCell("D10").value = cuota;
-  ws.getCell("D11").value = Math.round(b.plan.totalCuotas);
+  ws.getCell("D11").value = Math.round(b.simulacion?.totalCuotas ?? b.plan.totalCuotas);
   ws.getCell("D12").value = `${b.plazo} ${unidad}`;
   ws.getCell("D13").value = Number(b.linea.interes) / 100;
   ws.getCell("B17").value = {

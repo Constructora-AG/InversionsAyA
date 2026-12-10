@@ -133,11 +133,11 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   const c = ok(
     await db()
       .from("creditos")
-      .select("consecutivo, estado, solicitudes(interes, cobro_seguro, seguro, periodicidad, tiempo_meses, corretaje, fianza, valor_cuota, valor_corretaje, valor_fianza, valor_pagare, lineas_creditos(corretaje_anual))")
+      .select("consecutivo, estado, solicitud, solicitudes(interes, cobro_seguro, seguro, periodicidad, tiempo_meses, corretaje, fianza, valor_cuota, valor_corretaje, valor_fianza, valor_pagare, lineas_creditos(corretaje_anual))")
       .eq("consecutivo", credito)
       .maybeSingle(),
   ) as {
-    consecutivo: number; estado: number;
+    consecutivo: number; estado: number; solicitud: number;
     solicitudes: DatosSolicitudAbono & {
       periodicidad: number; tiempo_meses: number; valor_cuota: number; lineas_creditos: { corretaje_anual: number } | null;
     };
@@ -170,6 +170,8 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   const sol = c.solicitudes;
   let proyeccion: ProyeccionAbono | null = null;
   if (extraordinario && !r.terminado) {
+    // Con extraordinarias pactadas la cuota ya las descontaba: se mantienen la cuota y el plazo.
+    const { count: pactadas } = await db().from("solicitudes_extraordinarias").select("id", { count: "exact", head: true }).eq("solicitud", c.solicitud);
     const p = proyectarTrasAbono({
       saldo: r.saldo, periodoAbono: r.periodo, cuotasPendientes: Number(sol.tiempo_meses) - ultimo.periodo, valorCuota: Number(sol.valor_cuota),
       interesEA: Number(sol.interes), mensual: Number(sol.periodicidad) !== 0, seguro: Number(sol.seguro), cobroSeguro: Number(sol.cobro_seguro) as CobroSeguro,
@@ -177,6 +179,7 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
       corretajeAnual: Number(sol.lineas_creditos?.corretaje_anual) === 1
         ? { porcentaje: Number(sol.corretaje), cuotasPagadas: Math.max(0, ultimo.periodo - abonosPrevios) }
         : null,
+      mantenerPlazo: (pactadas ?? 0) > 0,
     });
     if (!p.ok) return { error: p.mensaje };
     proyeccion = p;

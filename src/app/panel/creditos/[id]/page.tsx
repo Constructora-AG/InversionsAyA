@@ -207,8 +207,8 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
             <section aria-labelledby="t-pactadas">
               <h2 id="t-pactadas" className="cifra mb-1 text-xl">Cuotas extraordinarias pactadas</h2>
               <p className="mb-4 text-xs text-tinta-3">
-                Acordadas en la solicitud. Cuando se reciba cada una, regístrela como «Abono extraordinario»: va completa a capital,
-                no cambia la cuota y el crédito termina antes.
+                Acordadas en la solicitud: la cuota del crédito ya se calculó descontándolas. Cuando se reciba cada una, regístrela
+                como «Abono extraordinario»: la cuota y el plazo se mantienen.
               </p>
               <table className="tabla max-w-md">
                 <thead>
@@ -327,6 +327,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
               mensual={Number(c.periodicidad) !== 0}
               corretajeAnual={corretajeAnual}
               corretaje={Number(s?.corretaje ?? 0)}
+              conPactadas={pactadas.length > 0}
               puedeAbonar={u.puede("credito_desembolso")}
             />
           ) : (

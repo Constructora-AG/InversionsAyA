@@ -5,7 +5,7 @@ import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
 import { COBRO_SEGURO, cop, fecha, pct, PERIODICIDAD } from "@/lib/formato";
 import { buscarCliente, crearSolicitud, type ClienteEncontrado, type EstadoSolicitud } from "./acciones";
 import { BuscadorClientes } from "@/components/BuscadorClientes";
-import { simularPlanConExtraordinarias } from "@/lib/finanzas/extraordinarias";
+import { planConExtraordinariasPactadas } from "@/lib/finanzas/extraordinarias";
 import { EditorExtraordinarias, extrasCompletas, parametrosExtras, type ExtraEditable } from "./EditorExtraordinarias";
 
 const soloDigitos = (s: string) => s.replace(/\D/g, "");
@@ -50,12 +50,13 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
     });
   }, [linea, validacion, montoN, plazoN]);
 
-  // Plan con las cuotas extraordinarias pactadas (se guardan con la solicitud).
+  // Plan con las cuotas extraordinarias pactadas (se guardan con la solicitud): la cuota se calcula
+  // descontándolas, igual en todo el plazo.
   const simulacion = useMemo(() => {
     const completas = extrasCompletas(extras);
     if (!plan || !linea || !completas.length) return null;
     if (!primeraCuota) return { ok: false as const, mensaje: "Escriba la fecha de la primera cuota para ubicar las extraordinarias." };
-    return simularPlanConExtraordinarias(
+    return planConExtraordinariasPactadas(
       {
         monto: montoN, plazo: plazoN, interesEA: linea.interes, corretaje: linea.corretaje, fianza: linea.fianza,
         seguro: linea.seguro, cobroSeguro: linea.cobro_seguro as CobroSeguro, mensual: linea.periodicidad !== 0,
@@ -194,7 +195,7 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
             <section aria-labelledby="t-plan">
               <h2 id="t-plan" className="cifra mb-4 text-xl"><span className="text-tinta-3">3 ·</span> Plan de pagos</h2>
               <dl className="mb-5 grid grid-cols-2 gap-6 border-y-[1.5px] border-tinta py-4 sm:grid-cols-5">
-                <div><dt className="rotulo">Cuota</dt><dd className="cifra mt-1 text-2xl text-verde">{cop(plan.valorCuota)}</dd></div>
+                <div><dt className="rotulo">Cuota</dt><dd className="cifra mt-1 text-2xl text-verde">{cop(sim?.valorCuota ?? plan.valorCuota)}</dd></div>
                 <div><dt className="rotulo">Valor del pagaré</dt><dd className="cifra mt-1 text-2xl">{cop(plan.valorPagare)}</dd></div>
                 <div><dt className="rotulo">Corretaje</dt><dd className="cifra mt-1 text-2xl">{cop(plan.valorCorretaje)}</dd></div>
                 <div><dt className="rotulo">Fianza</dt><dd className="cifra mt-1 text-2xl">{cop(plan.valorFianza)}</dd></div>
@@ -214,8 +215,8 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
               <input type="hidden" name="extraordinarias" value={sim ? JSON.stringify(extrasCompletas(extras)) : "[]"} />
               {sim && (
                 <dl className="mb-5 grid grid-cols-2 gap-4 border-l-[3px] border-ocre bg-ocre-claro/40 px-4 py-3 text-sm sm:grid-cols-4">
-                  <div><dt className="rotulo">Cuotas con extraordinarias</dt><dd className="mt-1 font-semibold">{sim.cuotas} de {plazoN}</dd></div>
-                  <div><dt className="rotulo">Cuota</dt><dd className="mt-1 font-semibold">{cop(sim.valorCuota)} <span className="font-normal text-tinta-3">sin cambio</span></dd></div>
+                  <div><dt className="rotulo">Cuota con extraordinarias</dt><dd className="mt-1 font-semibold">{cop(sim.valorCuota)} <span className="font-normal text-tinta-3">(sin ellas {cop(sim.cuotaSinExtras ?? plan.valorCuota)})</span></dd></div>
+                  <div><dt className="rotulo">Plazo</dt><dd className="mt-1 font-semibold">{sim.cuotas} cuotas <span className="font-normal text-tinta-3">sin cambio</span></dd></div>
                   <div><dt className="rotulo">Total extraordinarias</dt><dd className="mt-1 font-semibold">{cop(sim.totalExtraordinarias)}</dd></div>
                   <div><dt className="rotulo">Intereses</dt><dd className="mt-1 font-semibold">{cop(sim.totalIntereses)} <span className="font-normal text-verde">(−{cop(plan.totalIntereses - sim.totalIntereses)})</span></dd></div>
                 </dl>
@@ -360,9 +361,11 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
                   className="enlace"
                   target="_blank"
                   rel="noopener"
-                  href={`/panel/solicitudes/documentos?${new URLSearchParams({
-                    doc, linea: String(linea.id), monto: String(montoN), plazo: String(plazoN), tipo: cliente.tipo, id: cliente.id,
-                  })}`}
+                  href={`/panel/solicitudes/documentos?${new URLSearchParams([
+                    ["doc", doc], ["linea", String(linea.id)], ["monto", String(montoN)], ["plazo", String(plazoN)], ["tipo", cliente.tipo], ["id", cliente.id],
+                    // Con extraordinarias pactadas, la libranza lleva la cuota reducida.
+                    ...(sim ? parametrosExtras(primeraCuota, extras) : []),
+                  ])}`}
                 >
                   {etiqueta}
                 </a>

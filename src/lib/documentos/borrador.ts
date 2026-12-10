@@ -1,7 +1,7 @@
 import "server-only";
 import { db, ok } from "@/lib/db";
 import { generarPlan, type CobroSeguro, type PlanCredito } from "@/lib/finanzas/motor";
-import { simularPlanConExtraordinarias, type CuotaExtraordinaria, type PlanConExtras } from "@/lib/finanzas/extraordinarias";
+import { planConExtraordinariasPactadas, type CuotaExtraordinaria, type PlanConExtras } from "@/lib/finanzas/extraordinarias";
 
 /**
  * Solicitud NUEVA aún sin guardar, armada desde los parámetros de la URL:
@@ -16,7 +16,7 @@ export interface Borrador {
   plan: PlanCredito;
   /** Fila de v_clientes, o null si no se indicó cliente. */
   cliente: Record<string, string | number> | null;
-  /** Simulación con cuotas extraordinarias (?primera=&extra=fecha,valor), si se pidió. */
+  /** Plan con extraordinarias pactadas (?primera=&extra=fecha,valor), si se pidió: cuota reducida, mismo plazo. */
   simulacion: PlanConExtras | null;
 }
 
@@ -51,7 +51,7 @@ export async function cargarBorrador(q: URLSearchParams): Promise<{ ok: true; b:
   const extras = leerExtraordinarias(q);
   let simulacion: PlanConExtras | null = null;
   if (extras.length) {
-    const s = simularPlanConExtraordinarias(parametros, q.get("primera") ?? "", extras);
+    const s = planConExtraordinariasPactadas(parametros, q.get("primera") ?? "", extras);
     if (!s.ok) return { ok: false, mensaje: s.mensaje };
     simulacion = s.plan;
   }

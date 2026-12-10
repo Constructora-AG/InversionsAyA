@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
+import { planConExtraordinariasPactadas, type CuotaExtraordinaria } from "@/lib/finanzas/extraordinarias";
 import { cop } from "@/lib/formato";
 import type { EstadoAccion } from "@/components/BotonAccion";
 import { modificarSolicitud } from "./acciones";
@@ -12,6 +13,8 @@ interface Props {
   estado: number;
   inicial: { monto: number; plazo: number; interes: number; seguro: number; banco: number; cuenta: string; tipoCuenta: number; corretaje: string; fianza: string; seguroTercero: string };
   fijos: { corretaje: number; fianza: number; cobroSeguro: CobroSeguro; mensual: boolean; corretajeAnual: boolean; minimo: number; maximo: number; plazoMinimo: number; plazoMaximo: number };
+  /** Extraordinarias pactadas: la cuota se recalcula descontándolas (igual que al crear la solicitud). */
+  pactadas?: { primera: string; extras: CuotaExtraordinaria[] } | null;
   bancos: { id: number; nombre: string }[];
   terceros: { corretaje: Opcion[]; fianza: Opcion[]; seguro: Opcion[] };
 }
@@ -30,7 +33,7 @@ const DECISIONES = {
   2: { etiqueta: "Rechazar", clase: "boton-sec !border-terracota !text-terracota", confirmar: "¿Rechazar la solicitud? No se puede deshacer." },
 } as const;
 
-export function FormularioEdicion({ consecutivo, estado, inicial, fijos, bancos, terceros }: Props) {
+export function FormularioEdicion({ consecutivo, estado, inicial, fijos, bancos, terceros, pactadas }: Props) {
   const [monto, setMonto] = useState(String(Math.round(inicial.monto)));
   const [plazo, setPlazo] = useState(String(inicial.plazo));
   const [interes, setInteres] = useState(String(inicial.interes).replace(".", ","));
@@ -56,6 +59,14 @@ export function FormularioEdicion({ consecutivo, estado, inicial, fijos, bancos,
     () => (validacion ? null : generarPlan({ monto: m, plazo: p, interesEA: i, corretaje: fijos.corretaje, fianza: fijos.fianza, seguro: sg, cobroSeguro: fijos.cobroSeguro, mensual: fijos.mensual, corretajeAnual: fijos.corretajeAnual })),
     [validacion, m, p, i, sg, fijos],
   );
+  const conExtras = useMemo(() => {
+    if (!plan || !pactadas?.extras.length) return null;
+    return planConExtraordinariasPactadas(
+      { monto: m, plazo: p, interesEA: i, corretaje: fijos.corretaje, fianza: fijos.fianza, seguro: sg, cobroSeguro: fijos.cobroSeguro, mensual: fijos.mensual, corretajeAnual: fijos.corretajeAnual },
+      pactadas.primera,
+      pactadas.extras,
+    );
+  }, [plan, pactadas, m, p, i, sg, fijos]);
   const faltaCuenta = banco === "0" || !cuenta.trim();
 
   return (
@@ -107,7 +118,10 @@ export function FormularioEdicion({ consecutivo, estado, inicial, fijos, bancos,
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 border-t border-filete pt-3 text-sm">
         {plan ? (
           <>
-            <dt className="font-semibold">Cuota</dt><dd className="text-right font-semibold tabular-nums">{cop(plan.valorCuota)}</dd>
+            <dt className="font-semibold">Cuota</dt>
+            <dd className="text-right font-semibold tabular-nums">{cop(conExtras?.ok ? conExtras.plan.valorCuota : plan.valorCuota)}</dd>
+            {conExtras?.ok && <dd className="col-span-2 text-right text-xs text-tinta-3">con las extraordinarias pactadas; sin ellas {cop(plan.valorCuota)}</dd>}
+            {conExtras && !conExtras.ok && <dd className="col-span-2 text-xs text-terracota">Extraordinarias pactadas: {conExtras.mensaje}</dd>}
             <dt className="text-tinta-3">Valor del pagaré</dt><dd className="text-right tabular-nums">{cop(plan.valorPagare)}</dd>
             <dt className="text-tinta-3">Corretaje</dt><dd className="text-right tabular-nums">{cop(plan.valorCorretaje)}</dd>
             <dt className="text-tinta-3">Fianza</dt><dd className="text-right tabular-nums">{cop(plan.valorFianza)}</dd>

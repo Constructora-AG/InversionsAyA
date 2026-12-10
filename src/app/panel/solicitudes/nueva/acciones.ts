@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
-import { simularPlanConExtraordinarias, type CuotaExtraordinaria } from "@/lib/finanzas/extraordinarias";
+import { planConExtraordinariasPactadas, tablaParaGuardar, type CuotaExtraordinaria } from "@/lib/finanzas/extraordinarias";
 
 export interface Linea {
   id: number; nombre: string; interes: number; corretaje: number; fianza: number; seguro: number;
@@ -101,9 +101,13 @@ export async function crearSolicitud(_prev: EstadoSolicitud, form: FormData): Pr
   if (new Set(extras.map((x) => x.fecha)).size !== extras.length) {
     return { error: "Hay dos cuotas extraordinarias en la misma fecha: súmelas en una sola." };
   }
+  // Con extraordinarias pactadas, la cuota se calcula descontándolas (igual en todo el plazo) y ese
+  // es el plan que se guarda.
+  let pactado: { valorCuota: number; valorPagare: number; tabla: ReturnType<typeof tablaParaGuardar> } | null = null;
   if (extras.length) {
-    const sim = simularPlanConExtraordinarias(parametros, primeraCuota, extras);
+    const sim = planConExtraordinariasPactadas(parametros, primeraCuota, extras);
     if (!sim.ok) return { error: `Cuotas extraordinarias: ${sim.mensaje}` };
+    pactado = { valorCuota: sim.plan.valorCuota, valorPagare: sim.plan.valorPagare, tabla: tablaParaGuardar(sim.plan) };
   }
   const ultima = plan.tabla.at(-1)!;
   if (!(plan.valorPagare >= monto) || Math.abs(ultima.saldo) > Math.max(1, plan.valorPagare * 0.001)) {
@@ -116,14 +120,14 @@ export async function crearSolicitud(_prev: EstadoSolicitud, form: FormData): Pr
     p_id_cliente: cliente.id,
     p_monto: monto,
     p_plazo: plazo,
-    p_valor_pagare: plan.valorPagare,
-    p_valor_cuota: plan.valorCuota,
+    p_valor_pagare: pactado?.valorPagare ?? plan.valorPagare,
+    p_valor_cuota: pactado?.valorCuota ?? plan.valorCuota,
     p_valor_corretaje: plan.valorCorretaje,
     p_valor_fianza: plan.valorFianza,
     p_banco: banco || 0,
     p_cuenta: cuenta,
     p_tipo_cuenta: [0, 1, 2].includes(tipoCuenta) ? tipoCuenta : 0,
-    p_tabla: plan.tabla,
+    p_tabla: pactado?.tabla ?? plan.tabla,
     p_usuario: u.usuario,
     p_primera_cuota: extras.length ? primeraCuota : null,
     p_extraordinarias: extras,

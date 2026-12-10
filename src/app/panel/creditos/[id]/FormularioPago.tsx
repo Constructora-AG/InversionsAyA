@@ -24,6 +24,8 @@ interface Props {
   /** Línea con corretaje anual y su porcentaje: el abono recalcula el recargo del aniversario (provisional). */
   corretajeAnual: boolean;
   corretaje: number;
+  /** El crédito tiene extraordinarias pactadas: al abonar se mantienen la cuota y el plazo. */
+  conPactadas: boolean;
   /** El abono extraordinario recalcula el plazo: requiere el permiso de recálculo. */
   puedeAbonar: boolean;
   /** Abonos extraordinarios ya registrados: no cuentan en el número de cuota visible. */
@@ -80,6 +82,7 @@ export function FormularioPago(p: Props) {
       saldo: vista.saldo, periodoAbono: vista.periodo, cuotasPendientes, valorCuota: p.valorCuota,
       interesEA: p.interesEA, mensual: p.mensual, seguro: p.seguro, cobroSeguro: p.cobroSeguro,
       corretajeAnual: p.corretajeAnual ? { porcentaje: p.corretaje, cuotasPagadas: Math.max(0, p.periodoAnterior - p.abonosPrevios) } : null,
+      mantenerPlazo: p.conPactadas,
     });
   }, [extraordinario, vista, cuotasPendientes, p]);
 
@@ -174,7 +177,9 @@ export function FormularioPago(p: Props) {
           <span>
             <span className="font-semibold">Abono extraordinario</span>
             <span className="block text-xs text-tinta-3">
-              Pago adicional a capital. No reemplaza ninguna cuota ni cambia su valor: el crédito termina antes.
+              {p.conPactadas
+                ? "Extraordinaria pactada: la cuota ya la descontaba, así que la cuota y el plazo se mantienen."
+                : "Pago adicional a capital. No reemplaza ninguna cuota ni cambia su valor: el crédito termina antes."}
               {p.corretajeAnual && " Este crédito cobra corretaje anual: por ahora el recargo del aniversario se calcula sobre el saldo después del abono."}
             </span>
           </span>

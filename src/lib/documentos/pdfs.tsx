@@ -134,8 +134,8 @@ export function SolicitudPdf({ empresa, s, plan, credito, usuario, previsualizac
         {extras.length > 0 && (
           <Text style={e.parrafo}>
             Incluye {extras.length === 1 ? "una cuota extraordinaria pactada" : `${extras.length} cuotas extraordinarias pactadas`} (filas «Extra.»)
-            por {cop(extras.reduce((a, r) => a + Number(r.amortizacion_cuota), 0))}: van completas a capital, no cambian la cuota y el crédito
-            termina antes. Las fechas de las cuotas son estimadas desde la fecha de la primera cuota indicada.
+            por {cop(extras.reduce((a, r) => a + Number(r.amortizacion_cuota), 0))}: van completas a capital y la cuota se calcula descontándolas, igual en todo el plazo.
+            Las fechas de las cuotas son estimadas desde la fecha de la primera cuota indicada.
           </Text>
         )}
         {previsualizacion && (

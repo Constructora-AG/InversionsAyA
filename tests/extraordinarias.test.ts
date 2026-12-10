@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { generarPlan, type ParametrosPlan } from "@/lib/finanzas/motor";
 import {
-  esFechaDePago, fechaPagoAnterior, proyectarTrasAbono, simularPlanConExtraordinarias, type CuotaExtraordinaria,
+  esFechaDePago, fechaPagoAnterior, planConExtraordinariasPactadas, proyectarTrasAbono, simularPlanConExtraordinarias,
+  tablaParaGuardar, type CuotaExtraordinaria,
 } from "@/lib/finanzas/extraordinarias";
 import { numerarCuotas, sinAbonos } from "@/lib/creditos/abonos";
 
@@ -259,5 +260,68 @@ describe("numeración visible de los pagos", () => {
     // Plazo interno 20 (período del abono + cuotas restantes) con 1 abono: 19 cuotas.
     expect(sinAbonos(20, 1)).toBe(19);
     expect(sinAbonos(null, 0)).toBe(0);
+  });
+});
+
+describe("extraordinarias pactadas: la cuota baja y el plazo se mantiene", () => {
+  const casos: [string, ParametrosPlan, string, CuotaExtraordinaria[]][] = [
+    ["quincenal, seguro fijo", { ...base, monto: 3_000_000, seguro: 50_000 }, "2027-01-15", [{ fecha: "2027-06-20", valor: 1_000_000 }]],
+    ["quincenal, seguro en la cuota", { ...base, monto: 3_000_000, cobroSeguro: 0, seguro: 800 }, "2027-01-15", [{ fecha: "2027-06-20", valor: 1_000_000 }]],
+    ["quincenal, dos extraordinarias (una en fecha de cuota)", { ...base, monto: 3_000_000, cobroSeguro: 1, seguro: 800 }, "2027-01-15",
+      [{ fecha: "2027-06-20", valor: 1_000_000 }, { fecha: "2027-12-15", valor: 500_000 }]],
+    ["mensual", { ...base, monto: 3_000_000, mensual: true, plazo: 36 }, "2027-01-31", [{ fecha: "2027-06-30", valor: 1_000_000 }]],
+    ["corretaje anual", { ...base, monto: 3_000_000, plazo: 72, corretajeAnual: true }, "2027-01-15", [{ fecha: "2027-03-10", valor: 600_000 }]],
+  ];
+
+  for (const [nombre, p, primera, extras] of casos) {
+    it(nombre, () => {
+      const r = planConExtraordinariasPactadas(p, primera, extras);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      const cuotas = r.plan.filas.filter((f) => f.tipo === "cuota" && f.periodo);
+      // Mismo plazo, cuota menor que sin extraordinarias, todas iguales (la última solo cierra centavos).
+      expect(r.plan.cuotas).toBe(p.plazo);
+      expect(r.plan.valorCuota).toBeLessThan(r.plan.cuotaSinExtras!);
+      for (const f of cuotas.slice(0, -1)) expect(f.cuota).toBeCloseTo(r.plan.valorCuota, 2);
+      expect(Math.abs(cuotas.at(-1)!.cuota - r.plan.valorCuota)).toBeLessThan(1);
+      expect(cuotas.at(-1)!.saldo).toBe(0);
+      // Lo que se guarda: período 0 + una fila por cuota, sin las extraordinarias.
+      expect(tablaParaGuardar(r.plan).map((f) => f.periodo)).toEqual(Array.from({ length: p.plazo + 1 }, (_, i) => i));
+    });
+  }
+
+  it("sin extraordinarias es el plan de siempre", () => {
+    const r = planConExtraordinariasPactadas(base, "2027-01-15", []);
+    expect(r.ok && Math.round(r.plan.valorCuota)).toBe(Math.round(generarPlan(base).valorCuota));
+  });
+
+  it("al recibir la pactada se mantienen la cuota y el plazo", () => {
+    const p: ParametrosPlan = { ...base, monto: 3_000_000, mensual: true, plazo: 36 };
+    const r = planConExtraordinariasPactadas(p, "2027-01-31", [{ fecha: "2027-06-30", valor: 1_000_000 }]);
+    if (!r.ok) throw new Error(r.mensaje);
+    // La extraordinaria cae el día de la cuota 6: después de pagar 6 cuotas y el abono quedan 30.
+    const i = r.plan.filas.findIndex((f) => f.tipo === "extraordinaria");
+    const saldo = r.plan.filas[i].saldo;
+    const abono = proyectarTrasAbono({
+      saldo, periodoAbono: 7, cuotasPendientes: 30, valorCuota: r.plan.valorCuota, interesEA: p.interesEA, mensual: true,
+      seguro: p.seguro, cobroSeguro: p.cobroSeguro, mantenerPlazo: true,
+    });
+    expect(abono.ok).toBe(true);
+    if (!abono.ok) return;
+    expect(abono.cuotasRestantes).toBe(30);
+    expect(abono.filas.at(-1)!.saldo).toBe(0);
+    expect(Math.abs(abono.filas.at(-1)!.cuota - r.plan.valorCuota)).toBeLessThan(1);
+  });
+
+  it("si la pactada llega incompleta, la última cuota cierra lo que falte (sin bloquear el registro)", () => {
+    const abono = proyectarTrasAbono({
+      saldo: 1_500_000, periodoAbono: 7, cuotasPendientes: 30, valorCuota: 50_000, interesEA: 24.5, mensual: true,
+      seguro: 0, cobroSeguro: 2, mantenerPlazo: true,
+    });
+    expect(abono.ok).toBe(true);
+    if (!abono.ok) return;
+    expect(abono.cuotasRestantes).toBe(30);
+    expect(abono.filas.at(-1)!.cuota).toBeGreaterThan(50_000);
+    expect(abono.filas.at(-1)!.saldo).toBe(0);
   });
 });

@@ -123,7 +123,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
             <section aria-labelledby="t-pactadas">
               <h2 id="t-pactadas" className="cifra mb-1 text-xl">Cuotas extraordinarias pactadas</h2>
               <p className="mb-4 text-xs text-tinta-3">
-                Pagos adicionales a capital en fechas exactas. No cambian la cuota: el crédito termina antes. Al recibir cada una se registra
+                Pagos adicionales a capital en fechas exactas. La cuota se calcula descontándolas y es igual en todo el plazo. Al recibir cada una se registra
                 en el crédito como «Abono extraordinario». Primera cuota: {fecha(s.primera_cuota)}.
               </p>
               <table className="tabla max-w-md">
@@ -138,8 +138,9 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
               </table>
               {simulacion?.ok && (
                 <p className="mt-3 text-sm">
-                  Con las extraordinarias el crédito se paga en <strong>{simulacion.plan.cuotas}</strong> de {s.tiempo_meses} cuotas
-                  (total pactado {cop(simulacion.plan.totalExtraordinarias)}). El PDF de la solicitud incluye el plan con ellas.
+                  Con las extraordinarias (total pactado {cop(simulacion.plan.totalExtraordinarias)}) la cuota es de{" "}
+                  <strong>{cop(simulacion.plan.valorCuota)}</strong> en las {simulacion.plan.cuotas} cuotas, en vez de{" "}
+                  {cop(simulacion.plan.cuotaSinExtras ?? s.valor_cuota)}. El PDF de la solicitud incluye el plan con ellas.
                 </p>
               )}
               {simulacion && !simulacion.ok && (
@@ -198,6 +199,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
                 minimo: Number(s.lineas_creditos.minimo_prestamo), maximo: Number(s.lineas_creditos.maximo_prestamo),
                 plazoMinimo: Number(s.lineas_creditos.plazo_minimo), plazoMaximo: Number(s.lineas_creditos.plazo_maximo),
               }}
+              pactadas={pactadas.length && s.primera_cuota ? { primera: s.primera_cuota, extras: pactadas } : null}
               bancos={bancos as { id: number; nombre: string }[]}
               terceros={{ corretaje: tCorretaje as { valor: string; nombre: string }[], fianza: tFianza as { valor: string; nombre: string }[], seguro: tSeguro as { valor: string; nombre: string }[] }}
             />

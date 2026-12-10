@@ -77,9 +77,12 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   de `src/lib/documentos/plantillas/`.
 - **Cuotas extraordinarias:** se pactan en «Nueva solicitud» y se guardan con ella
   (`solicitudes_extraordinarias` y `solicitudes.primera_cuota`); salen en la ficha y en el PDF y el
-  Excel de la solicitud. Al recibir cada una se registra en el crédito como abono extraordinario
-  (`pagos.extraordinario`). La extraordinaria es una fila aparte, sin número: no reemplaza cuotas ni
-  cambia su valor; el crédito termina antes y se recalculan solo las cuotas futuras. El abono ocupa
+  Excel de la solicitud. Con extraordinarias pactadas la cuota se calcula descontándolas: todas
+  las cuotas bajan por igual y el plazo se mantiene (`planConExtraordinariasPactadas`); la libranza
+  lleva esa cuota. Al recibir cada una se registra en el crédito como abono extraordinario
+  (`pagos.extraordinario`) y se mantienen cuota y plazo; si llega incompleta, la última cuota cierra
+  lo que falte. Un abono NO pactado mantiene la cuota y acorta el plazo. La extraordinaria es una
+  fila aparte, sin número, y solo se recalculan las cuotas futuras. El abono ocupa
   un período interno (`pagos.periodo` no tiene huecos), pero no cuenta como cuota en cuotas pagadas,
   plazo, cartera por edades, informes, exportaciones ni documentos (`v_pagos.numero_cuota`,
   `v_creditos.abonos_extraordinarios`; ver `src/lib/creditos/abonos.ts`).
