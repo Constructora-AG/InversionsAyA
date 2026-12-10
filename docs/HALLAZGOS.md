@@ -32,6 +32,9 @@ Las diferencias tienen explicación y **no se recalcula el historial**: se migra
   recarga, así que en los aniversarios siguientes la condición ya no se cumple. En cambio
   `CreditosModelo::recalcularCredito()` sí cobra todos los años. Se replica la generación original para no
   alterar lo existente. **Decisión pendiente del cliente**: ¿el corretaje anual debe cobrarse cada año?
+  Mientras tanto (10-dic-2026), las cuotas extraordinarias y los abonos se permiten en estas líneas con
+  una regla provisional: recargo solo en el primer aniversario, sobre el saldo después de las
+  extraordinarias (`simularPlanConExtraordinarias` y `proyectarTrasAbono`).
 - **Interés de cada pago por días reales**: `(1 + EA)^(días/365) − 1` sobre el saldo anterior.
 - **Seguro quincenal**: la cuota usa la mitad de la tasa de seguro, pero cada fila del plan calcula el
   seguro con la tasa completa (igual que el original).

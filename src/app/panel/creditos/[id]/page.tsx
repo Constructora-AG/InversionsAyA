@@ -326,6 +326,7 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
               tiempoMeses={Number(c.tiempo_meses)}
               mensual={Number(c.periodicidad) !== 0}
               corretajeAnual={corretajeAnual}
+              corretaje={Number(s?.corretaje ?? 0)}
               puedeAbonar={u.puede("credito_desembolso")}
             />
           ) : (

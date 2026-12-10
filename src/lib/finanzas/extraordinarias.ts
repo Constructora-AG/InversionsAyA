@@ -122,9 +122,6 @@ export function simularPlanConExtraordinarias(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) return { ok: false, mensaje: "Escriba la fecha de cada cuota extraordinaria." };
     if (!(Number.isFinite(x.valor) && x.valor > 0)) return { ok: false, mensaje: `La extraordinaria del ${x.fecha} debe tener un valor mayor a cero.` };
   }
-  if (extraordinarias.length && p.corretajeAnual) {
-    return { ok: false, mensaje: "Las líneas con corretaje anual no admiten cuotas extraordinarias: sus recargas anuales cambian el saldo del plan." };
-  }
   const extras = [...extraordinarias].sort((a, b) => a.fecha.localeCompare(b.fecha));
   const inicio = fechaPagoAnterior(fechaPrimeraCuota, p.mensual);
   if (extras.length && extras[0].fecha <= inicio) {
@@ -287,6 +284,12 @@ export interface EntradaAbono {
   mensual: boolean;
   seguro: number;
   cobroSeguro: CobroSeguro;
+  /**
+   * Líneas con corretaje anual. PROVISIONAL mientras la empresa define la regla (docs/HALLAZGOS.md):
+   * como el plan original, el recargo se cobra solo en el primer aniversario (cuota 12 mensual /
+   * 24 quincenal), sobre el saldo que haya en esa cuota, es decir, después del abono.
+   */
+  corretajeAnual?: { porcentaje: number; cuotasPagadas: number } | null;
 }
 
 export interface FilaProyectada {
@@ -300,7 +303,7 @@ export interface FilaProyectada {
 }
 
 export type ResultadoAbono =
-  | { ok: true; filas: FilaProyectada[]; valorCuota: number; cuotasRestantes: number; nuevoTiempo: number }
+  | { ok: true; filas: FilaProyectada[]; valorCuota: number; cuotasRestantes: number; nuevoTiempo: number; recargaCorretaje: number }
   | { ok: false; mensaje: string };
 
 /**
@@ -317,10 +320,17 @@ export function proyectarTrasAbono(e: EntradaAbono): ResultadoAbono {
   const pendientes = Math.max(1, Math.trunc(e.cuotasPendientes));
   const deriva = tieneDeriva(e.cobroSeguro, e.mensual);
 
-  const n = deriva
+  const necesarias = deriva
     ? plazoParaCuota(e.saldo, e.valorCuota, tasa, seguroCuota, e.cobroSeguro, pendientes)
     : cuotasNecesarias(e.saldo, e.valorCuota, tasaFilas(tasa, seguroTasa, e.cobroSeguro));
-  if (!Number.isFinite(n) || n > pendientes) {
+  // Recargo de corretaje anual pendiente: la cuota del primer aniversario aún no se ha pagado.
+  const aniversario = e.mensual ? 12 : 24;
+  const recargo = e.corretajeAnual && e.corretajeAnual.porcentaje > 0 && e.corretajeAnual.cuotasPagadas < aniversario
+    ? { cuota: aniversario - e.corretajeAnual.cuotasPagadas, tasa: e.corretajeAnual.porcentaje / 100 }
+    : null;
+  // Con recargo y cuota fija, las cuotas se cuentan hasta saldar (el recargo puede agregar alguna).
+  const n = recargo && !deriva ? pendientes : necesarias;
+  if (!Number.isFinite(necesarias) || necesarias > pendientes) {
     return {
       ok: false,
       mensaje: `Con la cuota vigente el saldo no se paga en las ${pendientes} cuotas que faltan (el crédito está atrasado o el plazo ya se cumplió). Registre el pago sin marcarlo como extraordinario y use «Recalcular crédito».`,
@@ -330,7 +340,12 @@ export function proyectarTrasAbono(e: EntradaAbono): ResultadoAbono {
   const filas: FilaProyectada[] = [];
   let saldo = e.saldo;
   let cuotaPrev = 0;
+  let recargaCorretaje = 0;
   for (let i = 1; i <= n && saldo > 0.005; i++) {
+    if (recargo && i === recargo.cuota) {
+      recargaCorretaje = saldo * recargo.tasa;
+      saldo += recargaCorretaje;
+    }
     const intereses = saldo * tasa;
     const seguro = saldo * seguroTasa;
     let cuota: number;
@@ -344,5 +359,5 @@ export function proyectarTrasAbono(e: EntradaAbono): ResultadoAbono {
   }
   // En las líneas con deriva se informa la cuota que efectivamente queda (no supera la vigente).
   const valorCuota = deriva ? (filas[0]?.cuota ?? e.valorCuota) : e.valorCuota;
-  return { ok: true, filas, valorCuota, cuotasRestantes: filas.length, nuevoTiempo: e.periodoAbono + filas.length };
+  return { ok: true, filas, valorCuota, cuotasRestantes: filas.length, nuevoTiempo: e.periodoAbono + filas.length, recargaCorretaje };
 }

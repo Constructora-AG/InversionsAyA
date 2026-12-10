@@ -162,26 +162,24 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   });
   if (!r.ok) return { error: r.mensaje };
 
+  // Abonos ya registrados: no cuentan como cuotas (número de cuota y aniversario del corretaje anual).
+  const { count: abonosContados } = await db().from("pagos").select("id", { count: "exact", head: true }).eq("credito", credito).eq("extraordinario", true);
+  const abonosPrevios = abonosContados ?? 0;
+
   // Abono extraordinario: se valida ANTES de registrar el pago, para no dejarlo a medias.
   const sol = c.solicitudes;
   let proyeccion: ProyeccionAbono | null = null;
   if (extraordinario && !r.terminado) {
-    if (Number(sol.lineas_creditos?.corretaje_anual) === 1) {
-      return { error: "Este crédito cobra corretaje anual: registre el pago sin marcarlo como extraordinario y use «Recalcular crédito»." };
-    }
     const p = proyectarTrasAbono({
       saldo: r.saldo, periodoAbono: r.periodo, cuotasPendientes: Number(sol.tiempo_meses) - ultimo.periodo, valorCuota: Number(sol.valor_cuota),
       interesEA: Number(sol.interes), mensual: Number(sol.periodicidad) !== 0, seguro: Number(sol.seguro), cobroSeguro: Number(sol.cobro_seguro) as CobroSeguro,
+      // Provisional: el recargo del corretaje anual se cobra sobre el saldo después del abono.
+      corretajeAnual: Number(sol.lineas_creditos?.corretaje_anual) === 1
+        ? { porcentaje: Number(sol.corretaje), cuotasPagadas: Math.max(0, ultimo.periodo - abonosPrevios) }
+        : null,
     });
     if (!p.ok) return { error: p.mensaje };
     proyeccion = p;
-  }
-
-  let abonosPrevios = 0;
-  if (!proyeccion) {
-    // Solo afecta el número que muestra el mensaje de confirmación.
-    const { count } = await db().from("pagos").select("id", { count: "exact", head: true }).eq("credito", credito).eq("extraordinario", true);
-    abonosPrevios = count ?? 0;
   }
 
   const { error } = await db().rpc("registrar_pago", {
@@ -219,7 +217,10 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
     }
     const cuota = `$${Math.round(proyeccion.valorCuota).toLocaleString("es-CO")}`;
     const sigue = Math.abs(proyeccion.valorCuota - Number(sol.valor_cuota)) < 1 ? "sigue en" : "queda en";
-    return { ok: true, mensaje: `Abono extraordinario registrado. La cuota ${sigue} ${cuota} y quedan ${proyeccion.cuotasRestantes} cuotas.` };
+    const recargo = proyeccion.recargaCorretaje > 0
+      ? ` El recargo de corretaje anual del aniversario queda en $${Math.round(proyeccion.recargaCorretaje).toLocaleString("es-CO")} (sobre el saldo después del abono).`
+      : "";
+    return { ok: true, mensaje: `Abono extraordinario registrado. La cuota ${sigue} ${cuota} y quedan ${proyeccion.cuotasRestantes} cuotas.${recargo}` };
   }
   // Número de cuota visible: el período interno menos los abonos extraordinarios anteriores.
   const numeroCuota = r.periodo - abonosPrevios;

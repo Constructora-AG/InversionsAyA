@@ -21,8 +21,9 @@ interface Props {
   valorCuota: number;
   tiempoMeses: number;
   mensual: boolean;
-  /** Las líneas con corretaje anual no admiten el recálculo automático del abono. */
+  /** Línea con corretaje anual y su porcentaje: el abono recalcula el recargo del aniversario (provisional). */
   corretajeAnual: boolean;
+  corretaje: number;
   /** El abono extraordinario recalcula el plazo: requiere el permiso de recálculo. */
   puedeAbonar: boolean;
   /** Abonos extraordinarios ya registrados: no cuentan en el número de cuota visible. */
@@ -74,10 +75,11 @@ export function FormularioPago(p: Props) {
   const cuotasPendientes = Math.max(1, p.tiempoMeses - p.periodoAnterior);
   // Cómo quedarían las cuotas restantes si el pago se marca como abono extraordinario.
   const abono = useMemo(() => {
-    if (!extraordinario || !vista.ok || vista.terminado || p.corretajeAnual) return null;
+    if (!extraordinario || !vista.ok || vista.terminado) return null;
     return proyectarTrasAbono({
       saldo: vista.saldo, periodoAbono: vista.periodo, cuotasPendientes, valorCuota: p.valorCuota,
       interesEA: p.interesEA, mensual: p.mensual, seguro: p.seguro, cobroSeguro: p.cobroSeguro,
+      corretajeAnual: p.corretajeAnual ? { porcentaje: p.corretaje, cuotasPagadas: Math.max(0, p.periodoAnterior - p.abonosPrevios) } : null,
     });
   }, [extraordinario, vista, cuotasPendientes, p]);
 
@@ -168,13 +170,12 @@ export function FormularioPago(p: Props) {
       {p.puedeAbonar && <fieldset className="mt-5 border-t border-filete pt-4">
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="extraordinario" value="1" checked={extraordinario} onChange={(e) => setExtraordinario(e.target.checked)}
-            disabled={p.corretajeAnual} className="mt-1" />
+            className="mt-1" />
           <span>
             <span className="font-semibold">Abono extraordinario</span>
             <span className="block text-xs text-tinta-3">
-              {p.corretajeAnual
-                ? "No disponible: este crédito cobra corretaje anual. Registre el pago normal y use «Recalcular crédito»."
-                : "Pago adicional a capital. No reemplaza ninguna cuota ni cambia su valor: el crédito termina antes."}
+              Pago adicional a capital. No reemplaza ninguna cuota ni cambia su valor: el crédito termina antes.
+              {p.corretajeAnual && " Este crédito cobra corretaje anual: por ahora el recargo del aniversario se calcula sobre el saldo después del abono."}
             </span>
           </span>
         </label>

@@ -129,10 +129,41 @@ describe("plan con extraordinarias", () => {
 });
 
 describe("casos encontrados en las revisiones", () => {
-  it("corretaje anual con extraordinarias: se rechaza (antes terminaba con saldo pendiente)", () => {
-    const r = simularPlanConExtraordinarias({ ...base, mensual: true, plazo: 48, corretajeAnual: true }, "2027-01-31", [{ fecha: "2027-03-10", valor: 1000 }]);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.mensaje).toMatch(/corretaje anual/);
+  it("corretaje anual con extraordinarias (provisional): la cuota se mantiene, el plan se salda y termina antes", () => {
+    const p = { ...base, mensual: true, plazo: 48, corretajeAnual: true };
+    const r = simularPlanConExtraordinarias(p, "2027-01-31", [{ fecha: "2027-03-10", valor: 200_000 }]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const cuotas = r.plan.filas.filter((f) => f.tipo === "cuota" && f.periodo);
+    expect(Math.round(r.plan.valorCuota)).toBe(Math.round(generarPlan(p).valorCuota));
+    expect(r.plan.cuotas).toBeLessThan(48);
+    expect(cuotas.at(-1)!.saldo).toBe(0);
+    expect(Math.max(...cuotas.map((f) => f.cuota))).toBeLessThanOrEqual(r.plan.valorCuota + 0.01);
+  });
+
+  it("abono en un crédito con corretaje anual antes del aniversario: el recargo se cobra sobre el saldo después del abono", () => {
+    const e = {
+      saldo: 1_000_000, periodoAbono: 6, cuotasPendientes: 43, valorCuota: 52_088, interesEA: 24.5, mensual: true,
+      seguro: 0, cobroSeguro: 2 as const,
+    };
+    const r = proyectarTrasAbono({ ...e, corretajeAnual: { porcentaje: 10, cuotasPagadas: 5 } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Cuota 12 = séptima fila proyectada (5 cuotas pagadas): el saldo sube un 10 %.
+    const antes = r.filas[5].saldo;
+    expect(r.recargaCorretaje).toBeCloseTo(antes * 0.1, 2);
+    expect(r.filas.at(-1)!.saldo).toBe(0);
+    // Sin corretaje anual el plan es más corto.
+    const sin = proyectarTrasAbono(e);
+    expect(sin.ok && sin.cuotasRestantes).toBeLessThan(r.cuotasRestantes);
+  });
+
+  it("abono después del primer aniversario: no hay más recargos", () => {
+    const r = proyectarTrasAbono({
+      saldo: 500_000, periodoAbono: 15, cuotasPendientes: 34, valorCuota: 52_088, interesEA: 24.5, mensual: true,
+      seguro: 0, cobroSeguro: 2, corretajeAnual: { porcentaje: 10, cuotasPagadas: 14 },
+    });
+    expect(r.ok && r.recargaCorretaje).toBe(0);
   });
 
   it("extraordinaria en la fecha de la última cuota, con el crédito ya pagado: error, no desaparece", () => {

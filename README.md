@@ -111,6 +111,12 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
 - **Cuotas extraordinarias:** editar las pactadas de una solicitud ya guardada (hoy se fijan al
   crearla; si se modifican monto o plazo, la ficha avisa cuando ya no caben en el plan); «Recalcular
   crédito» no distingue los abonos del plan.
+- **Extraordinarias en líneas con corretaje anual (regla PROVISIONAL):** se permiten; el recargo se
+  cobra solo en el primer aniversario (cuota 12 mensual / 24 quincenal), sobre el saldo que haya en
+  esa cuota, es decir, después de las extraordinarias. Tras un abono no se ajusta
+  `solicitudes.valor_corretaje` al nuevo recargo. Pendiente de confirmar con la empresa: si el
+  recargo es solo el primer año o cada año, sobre qué saldo se calcula y qué pasa si el crédito
+  termina antes del aniversario (ver `docs/HALLAZGOS.md`).
 - **Créditos saldados, parte que necesita cambios en la base:** un permiso propio para saldar
   (hoy usa `credito_desembolso`); y que las funciones SQL de totales (resumen del panel, KPI de
   cartera, informe contable) excluyan también los residuos activos que aún no se saldan (los
