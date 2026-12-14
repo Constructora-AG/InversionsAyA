@@ -3,6 +3,8 @@ import { estadoSistema } from "@/lib/bloqueo";
 import { salir } from "@/app/login/actions";
 import { EnlaceNav } from "./EnlaceNav";
 import { cumple, SECCIONES } from "./navegacion";
+import { asistenteConfigurado } from "@/lib/asistente/motor";
+import { Burbuja } from "./asistente/Burbuja";
 
 export default async function LayoutPanel({ children }: { children: React.ReactNode }) {
   const u = await exigirUsuario();
@@ -82,6 +84,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
         )}
         <main className="min-w-0 px-5 py-8 sm:px-8 lg:px-12 lg:py-10">{children}</main>
       </div>
+      {u.esSuperadmin && asistenteConfigurado() && <Burbuja />}
     </div>
   );
 }

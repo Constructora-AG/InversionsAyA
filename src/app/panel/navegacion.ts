@@ -26,6 +26,7 @@ export const SECCIONES: { titulo: string; items: ItemNav[] }[] = [
       { href: "/panel/creditos", nombre: "Créditos", permiso: "credito_ver" },
       { href: "/panel/pagos", nombre: "Pagos", permiso: "pago_ver" },
       { href: "/panel/informes", nombre: "Informes", permiso: "informe_ver" },
+      { href: "/panel/asistente", nombre: "Asistente IA", permiso: "superadmin" },
     ],
   },
   {
