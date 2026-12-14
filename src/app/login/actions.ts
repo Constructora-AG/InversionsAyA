@@ -15,19 +15,28 @@ export interface EstadoLogin {
 const MAX_INTENTOS = 5;
 const MINUTOS_BLOQUEO = 15;
 const ERROR_GENERICO = "Acceso no permitido";
+const MSJ_BLOQUEO_NUEVO = `Demasiados intentos fallidos. Cuenta bloqueada por ${MINUTOS_BLOQUEO} minutos.`;
+const msjBloqueada = (minutos: number) => `Cuenta bloqueada por intentos fallidos. Intente nuevamente en ${minutos} minuto(s).`;
 
-/** Hora UTC sin zona, como guarda el sistema original. */
-const enMinutosUtc = (min: number) => new Date(Date.now() + min * 60_000).toISOString().slice(0, 19).replace("T", " ");
-const comoUtc = (ts: string) => new Date(ts.replace(" ", "T") + "Z");
+type Reserva =
+  | { permitido: false; existe: false }
+  | { permitido: false; existe: true; minutos: number }
+  | { permitido: true; existe: true; intentos: number; ultimo: boolean };
 
-async function registrarFallo(usuario: string, intentosPrevios: number): Promise<string> {
-  const intentos = intentosPrevios + 1;
-  if (intentos >= MAX_INTENTOS) {
-    await db().from("usuarios").update({ intentos_fallidos: intentos, bloqueado_hasta: enMinutosUtc(MINUTOS_BLOQUEO) }).eq("usuario", usuario);
-    return `Demasiados intentos fallidos. Cuenta bloqueada por ${MINUTOS_BLOQUEO} minutos.`;
-  }
-  await db().from("usuarios").update({ intentos_fallidos: intentos }).eq("usuario", usuario);
-  return ERROR_GENERICO;
+/**
+ * Reserva un intento de ingreso ANTES de verificar contraseña o código (ver migración
+ * 0070_login_intentos.sql). Es atómica: peticiones simultáneas no superan el límite.
+ * Contraseña y código MFA comparten el cupo; solo el ingreso completo lo reinicia. Con MFA, la
+ * contraseña correcta devuelve su intento (liberarIntento) para que un ingreso legítimo gaste uno solo.
+ */
+async function reservarIntento(usuario: string): Promise<Reserva> {
+  return ok<Reserva>(
+    await db().rpc("login_reservar_intento", { p_usuario: usuario, p_max: MAX_INTENTOS, p_minutos: MINUTOS_BLOQUEO }),
+  );
+}
+
+async function liberarIntento(usuario: string) {
+  ok(await db().rpc("login_liberar_intento", { p_usuario: usuario, p_max: MAX_INTENTOS }));
 }
 
 async function registrarIngreso(usuario: string) {
@@ -40,32 +49,28 @@ export async function iniciarSesion(_prev: EstadoLogin, form: FormData): Promise
   const contrasena = String(form.get("contrasena") ?? "");
   if (!usuarioIn || !contrasena) return { paso: "credenciales", error: "Escriba usuario y contraseña." };
 
+  const reserva = await reservarIntento(usuarioIn);
+  if (!reserva.existe) return { paso: "credenciales", error: ERROR_GENERICO };
+  if (!reserva.permitido) return { paso: "credenciales", error: msjBloqueada(reserva.minutos) };
+
   const u = ok(
     await db()
       .from("usuarios")
-      .select("usuario, password, salt, activo, mfa_enabled, intentos_fallidos, bloqueado_hasta")
+      .select("usuario, password, salt, mfa_enabled")
       .eq("usuario", usuarioIn)
       .eq("activo", 1)
       .maybeSingle(),
   );
   if (!u) return { paso: "credenciales", error: ERROR_GENERICO };
 
-  if (u.bloqueado_hasta) {
-    const hasta = comoUtc(u.bloqueado_hasta);
-    if (hasta.getTime() > Date.now()) {
-      const minutos = Math.ceil((hasta.getTime() - Date.now()) / 60_000);
-      return { paso: "credenciales", error: `Cuenta bloqueada por intentos fallidos. Intente nuevamente en ${minutos} minuto(s).` };
-    }
-    await db().from("usuarios").update({ intentos_fallidos: 0, bloqueado_hasta: null }).eq("usuario", u.usuario);
-    u.intentos_fallidos = 0;
-  }
-
   if (!(await verificarContrasena(contrasena, u.salt, u.password))) {
-    return { paso: "credenciales", error: await registrarFallo(u.usuario, Number(u.intentos_fallidos ?? 0)) };
+    return { paso: "credenciales", error: reserva.ultimo ? MSJ_BLOQUEO_NUEVO : ERROR_GENERICO };
   }
 
+  // Con MFA el contador NO se reinicia aquí (los códigos fallidos siguen gastando cupo), pero se
+  // devuelve el intento de la contraseña: el paso del código reserva el suyo.
   if (Number(u.mfa_enabled) === 1) {
-    await db().from("usuarios").update({ intentos_fallidos: 0, bloqueado_hasta: null }).eq("usuario", u.usuario);
+    await liberarIntento(u.usuario);
     await crearPendienteMfa(u.usuario);
     return { paso: "mfa" };
   }
@@ -79,11 +84,18 @@ export async function verificarMfa(_prev: EstadoLogin, form: FormData): Promise<
   const pendiente = await leerPendienteMfa();
   if (!pendiente) return { paso: "credenciales", error: "El tiempo para el código expiró. Ingrese de nuevo." };
 
+  // La reserva también aplica el bloqueo: un token MFA copiado no permite seguir probando códigos.
+  const reserva = await reservarIntento(pendiente.usuario);
+  if (!reserva.permitido) {
+    await cerrarSesion();
+    return { paso: "credenciales", error: reserva.existe ? msjBloqueada(reserva.minutos) : ERROR_GENERICO };
+  }
+
   const codigo = String(form.get("codigo") ?? "").replace(/\s/g, "");
   const u = ok(
     await db()
       .from("usuarios")
-      .select("usuario, mfa_secret, mfa_enabled, mfa_last_counter, intentos_fallidos, activo")
+      .select("usuario, mfa_secret, mfa_enabled, mfa_last_counter, activo")
       .eq("usuario", pendiente.usuario)
       .maybeSingle(),
   );
@@ -92,16 +104,26 @@ export async function verificarMfa(_prev: EstadoLogin, form: FormData): Promise<
   }
 
   const contador = verificarTotp(u.mfa_secret, codigo, u.mfa_last_counter === null ? null : Number(u.mfa_last_counter));
-  if (contador === null) {
-    const msg = await registrarFallo(u.usuario, Number(u.intentos_fallidos ?? 0));
-    if (msg !== ERROR_GENERICO) {
+  // Guardar el contador solo si sigue siendo nuevo: dos peticiones con el mismo código no entran ambas.
+  const consumido =
+    contador !== null &&
+    (ok<unknown[]>(
+      await db()
+        .from("usuarios")
+        .update({ mfa_last_counter: contador })
+        .eq("usuario", u.usuario)
+        .or(`mfa_last_counter.is.null,mfa_last_counter.lt.${contador}`)
+        .select("usuario"),
+    )?.length ?? 0) > 0;
+
+  if (!consumido) {
+    if (reserva.ultimo) {
       await cerrarSesion();
-      return { paso: "credenciales", error: msg };
+      return { paso: "credenciales", error: MSJ_BLOQUEO_NUEVO };
     }
     return { paso: "mfa", error: "Código incorrecto o ya utilizado." };
   }
 
-  await db().from("usuarios").update({ mfa_last_counter: contador }).eq("usuario", u.usuario);
   await registrarIngreso(u.usuario);
   await crearSesion(u.usuario);
   redirect("/panel");
