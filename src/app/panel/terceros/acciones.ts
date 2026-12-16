@@ -3,9 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirUsuario } from "@/lib/auth/usuario";
-import { db } from "@/lib/db";
+import { db, ok } from "@/lib/db";
 import { correoValido, type EstadoForm, mensajeError, texto, TIPOS_DOCUMENTO } from "@/lib/maestros/campos";
 import { esRolTercero, type RolTercero } from "@/lib/maestros/terceros";
+
+async function esCliente(tipo: string, id: string): Promise<boolean> {
+  return ok(await db().from("clientes").select("id").eq("tipo", tipo).eq("id", id).maybeSingle()) !== null;
+}
 
 async function guardar(rol: RolTercero, nuevo: boolean, form: FormData): Promise<EstadoForm> {
   const u = await exigirUsuario(nuevo ? "tercero_nuevo" : "tercero_edicion");
@@ -18,6 +22,11 @@ async function guardar(rol: RolTercero, nuevo: boolean, form: FormData): Promise
   if (!id) return { error: "Escriba la identificación." };
   if (!nombre) return { error: "Escriba el nombre." };
   if (!correoValido(email)) return { error: "El correo electrónico no es válido." };
+
+  // Los datos de la persona se comparten con los clientes: tocarlos, también al crear, exige ese permiso.
+  if (!u.puede("cliente_edicion") && (await esCliente(tipo, id))) {
+    return { error: "Esta persona también es cliente. Para registrarla o cambiar sus datos se necesita el permiso de editar clientes." };
+  }
 
   const { error } = await db().rpc("guardar_tercero", {
     p_rol: rol,

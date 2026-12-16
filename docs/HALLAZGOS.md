@@ -49,6 +49,8 @@ Las diferencias tienen explicación y **no se recalcula el historial**: se migra
   duplicados con dos usuarios a la vez).
 - **Aprobación, pagos y desembolso en una sola transacción** (antes varias consultas sueltas).
 - **Alcances de una API key**: una lista vacía no da acceso (antes equivalía a todos los recursos).
+- **Crear un tercero que ya existe**: se conservan su nombre y contacto, y solo se completan los vacíos
+  (antes se sobrescribían, aunque fuera un cliente).
 - **Pagos repetidos**: no se registra dos veces el mismo crédito, fecha y valor sin confirmarlo (antes,
   repetir el envío o el archivo de Excel creaba otra cuota).
 - **Valor sugerido del pago**: la cuota o, si es menor, el total para cancelar a la fecha, con intereses.

@@ -40,3 +40,22 @@ describe("alcances de una API key", () => {
     expect(m.guardado).toEqual([{ scopes: "mora" }]);
   });
 });
+
+describe("terceros que también son clientes", () => {
+  const datos = () => formulario({ tipo: "CC", id: "1", nombre: "ANA FICTICIA" });
+  it("registrarlos o modificarlos exige el permiso de editar clientes", async () => {
+    const { modificarTercero } = await import("@/app/panel/terceros/acciones");
+    m.cliente = { id: "1", terceros: { nombre: "ANA FICTICIA" } };
+    expect((await modificarTercero("corretaje", {}, datos())).error).toMatch(/también es cliente/);
+    expect(m.guardado).toEqual([]);
+    const { crearTercero } = await import("@/app/panel/terceros/acciones");
+    expect((await crearTercero("corretaje", {}, datos())).error).toMatch(/también es cliente/);
+    expect(m.guardado).toEqual([]);
+    m.permisos = ["cliente_edicion"];
+    expect((await modificarTercero("corretaje", {}, datos())).ok).toBe(true);
+  });
+  it("un tercero que no es cliente se modifica sin ese permiso", async () => {
+    const { modificarTercero } = await import("@/app/panel/terceros/acciones");
+    expect((await modificarTercero("corretaje", {}, datos())).ok).toBe(true);
+  });
+});

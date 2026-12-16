@@ -17,7 +17,7 @@ export default async function NuevoTercero({ searchParams }: { searchParams: Pro
     <>
       <p className="mb-3 text-sm"><Link href={`/panel/terceros?rol=${rol}`} className="enlace">← Terceros</Link></p>
       <Encabezado rotulo={`Terceros · ${ROLES_TERCERO[rol].nombre}`} titulo={`Nuevo tercero de ${ROLES_TERCERO[rol].nombre.toLowerCase()}`}>
-        Si la identificación ya existe como tercero (por ejemplo, como cliente), se actualizan sus datos de contacto.
+        Si la persona ya existe (por ejemplo, como cliente), se conservan su nombre y sus datos de contacto y solo se completan los que falten. Si es cliente, se necesita el permiso de editar clientes.
       </Encabezado>
       <FormularioTercero accion={crearTercero.bind(null, rol)} nuevo rol={rol} />
     </>
