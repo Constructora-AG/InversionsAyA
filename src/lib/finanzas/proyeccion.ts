@@ -86,6 +86,15 @@ export function valorParaCancelar(p: { saldo: number; fechaUltimoPago: string; f
   return Math.ceil(p.saldo + p.saldo * i + (p.saldo * seg) / 1_000_000);
 }
 
+/**
+ * Valor que se propone al registrar un pago: la cuota del crédito o, si es menor, lo que falta para
+ * cancelarlo en esa fecha CON sus intereses. Comparar la cuota solo con el saldo de capital dejaba la
+ * última cuota sin intereses, y ese faltante se condonaba como residuo.
+ */
+export function valorSugerido(p: Parameters<typeof valorParaCancelar>[0] & { valorCuota: number }): number {
+  return Math.min(Math.round(p.valorCuota), valorParaCancelar(p));
+}
+
 export interface FilaCarteraEntrada {
   fechaDesembolso: string;
   mensual: boolean;

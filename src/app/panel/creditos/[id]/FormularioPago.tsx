@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import { diasEntre, registrarPago, tasaParaDias, type CobroSeguro } from "@/lib/finanzas/motor";
 import { proyectarTrasAbono } from "@/lib/finanzas/extraordinarias";
-import { valorParaCancelar } from "@/lib/finanzas/proyeccion";
+import { valorParaCancelar, valorSugerido } from "@/lib/finanzas/proyeccion";
 import { cop } from "@/lib/formato";
 import { registrarPagoAccion, type EstadoPago } from "./acciones";
 
@@ -15,7 +15,6 @@ interface Props {
   interesEA: number;
   cobroSeguro: CobroSeguro;
   seguro: number;
-  cuotaSugerida: number;
   hoy: string;
   /** Cuota vigente (solicitudes.valor_cuota) y plazo total, para los abonos extraordinarios. */
   valorCuota: number;
@@ -42,7 +41,13 @@ export function FormularioPago(p: Props) {
   const accion = registrarPagoAccion.bind(null, p.credito);
   const [estado, enviar, enviando] = useActionState<EstadoPago, FormData>(accion, {});
   const [fecha, setFecha] = useState(p.hoy);
-  const [valor, setValor] = useState(String(Math.round(p.cuotaSugerida)));
+  // null = el usuario no ha escrito un valor: se propone el que corresponda a la fecha elegida.
+  const [valorEscrito, setValorEscrito] = useState<string | null>(null);
+  const sugerido = valorSugerido({
+    valorCuota: p.valorCuota, saldo: p.saldoAnterior, fechaUltimoPago: p.fechaUltimoPago,
+    fecha: fecha > p.fechaUltimoPago ? fecha : p.fechaUltimoPago, interesEA: p.interesEA, cobroSeguro: p.cobroSeguro, seguro: p.seguro,
+  });
+  const valor = valorEscrito ?? String(sugerido);
   const [verSaldo, setVerSaldo] = useState(false);
   const [extraordinario, setExtraordinario] = useState(false);
 
@@ -100,7 +105,7 @@ export function FormularioPago(p: Props) {
         </label>
         <label className="block">
           <span className="rotulo">Valor pagado</span>
-          <input name="valor" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} required className="campo mt-1 text-right tabular-nums" />
+          <input name="valor" inputMode="decimal" value={valor} onChange={(e) => setValorEscrito(e.target.value)} required className="campo mt-1 text-right tabular-nums" />
         </label>
       </div>
 
@@ -155,7 +160,7 @@ export function FormularioPago(p: Props) {
               <dd className="text-right font-semibold tabular-nums">{cop(saldoHoy.total)}</dd>
               <dd className="col-span-2 text-xs text-tinta-3">
                 Incluye solo los intereses causados hasta la fecha del pago; no incluye intereses de cuotas futuras.{" "}
-                <button type="button" className="underline" onClick={() => setValor(String(saldoHoy.total))}>
+                <button type="button" className="underline" onClick={() => setValorEscrito(String(saldoHoy.total))}>
                   Usar como valor pagado
                 </button>
               </dd>

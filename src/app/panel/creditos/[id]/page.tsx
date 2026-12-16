@@ -319,7 +319,6 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
               interesEA={Number(c.interes)}
               cobroSeguro={Number(c.cobro_seguro) as CobroSeguro}
               seguro={Number(c.seguro)}
-              cuotaSugerida={Math.min(Number(c.valor_cuota), Number(ultimoPago.saldo))}
               hoy={hoyBogota()}
               abonosPrevios={periodosAbono.size}
               valorCuota={Number(c.valor_cuota)}
