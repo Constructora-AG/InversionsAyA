@@ -147,11 +147,12 @@ export async function procesar(req: { metodo: string; url: string; headers: Head
     const limite = Math.min(200, Math.max(1, q.has("limite") ? p.intPhp("limite") : 50));
 
     // Scopes
-    const scopesRaw = (k.scopes ?? "*").trim();
-    const permitidos = scopesRaw === "" || scopesRaw === "*" ? ["*"] : scopesRaw.toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
-    headers["X-API-Scopes"] = scopesRaw === "" ? "*" : scopesRaw;
+    // Sin alcances = sin acceso a ningún recurso. Solo "*" los da todos.
+    const scopesRaw = (k.scopes ?? "").trim();
+    const permitidos = scopesRaw.toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+    headers["X-API-Scopes"] = scopesRaw;
     if (RECURSOS.includes(recurso) && !permitidos.includes("*") && !permitidos.includes(recurso)) {
-      return json(403, null, `La API key no tiene acceso al recurso '${recurso}'. Recursos permitidos: ${permitidos.join(", ")}`);
+      return json(403, null, `La API key no tiene acceso al recurso '${recurso}'. Recursos permitidos: ${permitidos.join(", ") || "ninguno"}`);
     }
 
     const base = `${url.protocol === "http:" && !/^(localhost|127\.)/.test(url.hostname) ? "https:" : url.protocol}//${url.host}/api/v2/`;

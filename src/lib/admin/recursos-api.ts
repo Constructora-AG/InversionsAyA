@@ -25,12 +25,15 @@ export const RECURSOS_API = [
 
 export const IDS_RECURSOS: string[] = RECURSOS_API.map((r) => r.id);
 
-/** '*' o lista CSV de recursos válidos, igual que normalizarScopes() del original. */
+/**
+ * '*' o lista CSV de recursos válidos. A diferencia de normalizarScopes() del original, una lista vacía
+ * o sin ningún recurso válido devuelve "" (sin acceso), no '*'.
+ */
 export function normalizarScopes(entrada: string[] | string): string {
   const lista = (Array.isArray(entrada) ? entrada : entrada.split(","))
     .map((s) => s.trim())
     .filter(Boolean);
-  if (lista.length === 0 || lista.includes("*")) return "*";
+  if (lista.includes("*")) return "*";
   const validos = [...new Set(lista.filter((s) => IDS_RECURSOS.includes(s)))];
-  return validos.length === 0 || validos.length === IDS_RECURSOS.length ? "*" : validos.join(",");
+  return validos.length === IDS_RECURSOS.length ? "*" : validos.join(",");
 }

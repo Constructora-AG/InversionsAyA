@@ -14,6 +14,8 @@ export interface EstadoNuevaKey extends EstadoAccion {
   scopes?: string;
 }
 
+const MSJ_SIN_ALCANCE = "Elija al menos un recurso, o marque «Acceso a todos los recursos». Para quitar el acceso, desactive la key.";
+
 function scopesDelFormulario(form: FormData): string {
   return form.get("todos") === "1" ? "*" : normalizarScopes(form.getAll("scopes").map(String));
 }
@@ -24,6 +26,7 @@ export async function crearApiKey(_prev: EstadoNuevaKey, form: FormData): Promis
   const descripcion = texto(form, "descripcion", 500);
   if (!nombre) return { error: "El nombre es obligatorio" };
   const scopes = scopesDelFormulario(form);
+  if (!scopes) return { error: MSJ_SIN_ALCANCE };
 
   // ak_ + 48 hexadecimales = 51 caracteres. En BD solo el SHA-256 y el prefijo.
   const llave = "ak_" + randomBytes(24).toString("hex");
@@ -46,6 +49,7 @@ export async function crearApiKey(_prev: EstadoNuevaKey, form: FormData): Promis
 export async function guardarScopes(id: number, _prev: EstadoAccion, form: FormData): Promise<EstadoAccion> {
   const u = await exigirUsuario("admin");
   const scopes = scopesDelFormulario(form);
+  if (!scopes) return { error: MSJ_SIN_ALCANCE };
   const { error } = await db().from("api_keys").update({ scopes }).eq("id", id);
   if (error) return { error: error.message };
   await guardarLog(u.usuario, "API Keys", `Acceso de la API key #${id} actualizado`, scopes.slice(0, 120));

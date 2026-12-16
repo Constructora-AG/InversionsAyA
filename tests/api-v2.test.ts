@@ -66,6 +66,14 @@ describe("API v2 · protocolo", () => {
     expect(Number(no.headers["Retry-After"])).toBeGreaterThan(0);
   });
 
+  it("scopes: vacío no da acceso a ningún recurso", async () => {
+    for (const scopes of ["", "  ", ","]) {
+      const d = falsas({ scopes });
+      expect((await pedir("/api/v2/kpis", d)).status).toBe(403);
+      expect(d.llamadas).toEqual([]);
+    }
+  });
+
   it("scopes: permite solo lo autorizado; schema siempre accesible y lista tu_acceso", async () => {
     const d = falsas({ scopes: "kpis,mora" });
     expect((await pedir("/api/v2/mora", d)).status).toBe(200);

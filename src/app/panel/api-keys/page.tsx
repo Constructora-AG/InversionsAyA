@@ -36,7 +36,7 @@ export default async function ApiKeys() {
       ) : (
         <ul className="space-y-4">
           {keys.map((k) => {
-            const scopes = k.scopes || "*";
+            const scopes = (k.scopes ?? "").trim();
             return (
               <li key={k.id} className="border border-filete p-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -54,7 +54,7 @@ export default async function ApiKeys() {
                 </div>
                 <p className="mt-3 text-sm">
                   <span className="rotulo mr-2">Acceso</span>
-                  {scopes === "*" ? "Todos los recursos" : scopes.split(",").map((s) => etiquetas.get(s) ?? s).join(", ")}
+                  {scopes === "*" ? "Todos los recursos" : !scopes ? "Ninguno" : scopes.split(",").map((s) => etiquetas.get(s) ?? s).join(", ")}
                 </p>
                 <details className="mt-3">
                   <summary className="cursor-pointer text-sm text-verde underline underline-offset-4">Cambiar acceso</summary>
