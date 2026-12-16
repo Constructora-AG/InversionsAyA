@@ -59,7 +59,7 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
 
 `pnpm test:bd` usa la base configurada en `.env` (producción):
 
-- `validacion-bd`, `recalculo-bd` y `documentos` solo leen.
+- `validacion-bd`, `recalculo-bd`, `documentos` y `asistente-bd` solo leen.
 - `api-v2` **crea una API key temporal** y la borra al terminar.
 - `escrituras` **modifica datos** y solo corre con `ESCRITURAS=1`. Respaldar antes y restaurar después
   (`qa_respaldo.sql` / `qa_restaurar.sql`):

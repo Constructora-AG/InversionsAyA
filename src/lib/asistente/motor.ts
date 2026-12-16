@@ -7,7 +7,7 @@ import { SISTEMA, sesion } from "./contexto";
  * Asistente IA · bucle de herramientas con Claude (Messages API, SDK oficial), en streaming.
  *
  * El modelo escribe consultas SQL de solo lectura con la herramienta consultar_sql; se ejecutan en
- * la base con asistente_consulta() (migraciones 0075 y 0077): transacción de solo lectura; el plan de
+ * la base con asistente_consulta() (migraciones 0075, 0077 y 0078): transacción de solo lectura; el plan de
  * cada consulta se revisa antes de ejecutarla (solo las tablas de las vistas del esquema `asistente`
  * y un costo máximo). Solo lo usa el superadmin.
  *
