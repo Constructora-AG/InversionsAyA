@@ -66,6 +66,7 @@ export default async function EditarUsuario({
             roles={roles}
             rolesUsuario={rolesUsuario}
             esSuperadmin={u.usuario === "superadmin"}
+            propio={propio}
           />
         )}
 
@@ -79,7 +80,9 @@ export default async function EditarUsuario({
                   : "Si el usuario ve «Demasiados intentos», quite aquí la espera. Si le pasa a toda la oficina, hay que esperar 15 minutos."}
               </p>
               <BotonAccion accion={desbloquear.bind(null, u.usuario)} etiqueta="Desbloquear cuenta" variante="secundario" />
-              {u.mfa_enabled ? (
+              {u.mfa_enabled && propio ? (
+                <p className="text-xs text-tinta-3">MFA activo. Puede quitarlo desde «Mi perfil».</p>
+              ) : u.mfa_enabled ? (
                 <BotonAccion
                   accion={resetearMfa.bind(null, u.usuario)}
                   etiqueta="Restablecer MFA"

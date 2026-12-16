@@ -34,11 +34,15 @@ function Activar({ config }: { config: ConfigMfa }) {
     <form action={enviar} className="space-y-4">
       <ol className="list-decimal space-y-1 pl-5 text-sm text-tinta-2">
         <li>Escanee el código con su aplicación autenticadora (Google Authenticator, Microsoft Authenticator…).</li>
-        <li>Escriba el código de 6 dígitos que muestra la aplicación.</li>
+        <li>Escriba su contraseña y el código de 6 dígitos que muestra la aplicación.</li>
       </ol>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={config.qr} alt="Código QR para la aplicación autenticadora" width={220} height={220} className="border border-filete bg-white p-2" />
       <p className="text-xs text-tinta-3">¿No puede escanear? Clave: <code className="font-mono break-all">{config.secreto}</code></p>
+      <label className="block max-w-xs">
+        <span className="rotulo">Contraseña actual</span>
+        <input name="contrasena" type="password" autoComplete="current-password" className="campo mt-1" />
+      </label>
       <label className="block max-w-xs">
         <span className="rotulo">Código</span>
         <input name="codigo" inputMode="numeric" maxLength={6} autoComplete="one-time-code" className="campo mt-1 text-center font-mono text-xl tracking-[0.4em]" />

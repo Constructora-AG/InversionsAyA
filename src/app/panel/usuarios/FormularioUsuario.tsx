@@ -11,9 +11,11 @@ interface Props {
   roles: { id: number; nombre: string; administrador: number }[];
   rolesUsuario: number[];
   esSuperadmin?: boolean;
+  /** Es la cuenta de quien la edita: la contraseña se cambia en su perfil. */
+  propio?: boolean;
 }
 
-export function FormularioUsuario({ original, datos, roles, rolesUsuario, esSuperadmin }: Props) {
+export function FormularioUsuario({ original, datos, roles, rolesUsuario, esSuperadmin, propio }: Props) {
   const [estado, enviar, enviando] = useActionState<EstadoAccion, FormData>(guardarUsuario.bind(null, original), {});
   const formulario = useVaciarContrasenas(estado);
 
@@ -46,17 +48,25 @@ export function FormularioUsuario({ original, datos, roles, rolesUsuario, esSupe
         </label>
       </section>
 
-      <section className="grid gap-5 sm:grid-cols-2">
-        <label>
-          <span className="rotulo">{original ? "Nueva contraseña (opcional)" : "Contraseña"}</span>
-          <input name="contrasena" type="password" autoComplete="new-password" required={!original} className="campo mt-1" />
-          <span className="mt-1 block text-xs text-tinta-3">Mínimo 8 caracteres, con letras y números.{original ? " Déjela vacía para no cambiarla." : ""}</span>
+      {propio ? (
+        <label className="block max-w-md">
+          <span className="rotulo">Su contraseña actual</span>
+          <input name="contrasena_actual" type="password" autoComplete="current-password" className="campo mt-1" />
+          <span className="mt-1 block text-xs text-tinta-3">Solo si cambia su correo. La contraseña se cambia en «Mi perfil».</span>
         </label>
-        <label>
-          <span className="rotulo">Confirmar contraseña</span>
-          <input name="confirmacion" type="password" autoComplete="new-password" className="campo mt-1" />
-        </label>
-      </section>
+      ) : (
+        <section className="grid gap-5 sm:grid-cols-2">
+          <label>
+            <span className="rotulo">{original ? "Nueva contraseña (opcional)" : "Contraseña"}</span>
+            <input name="contrasena" type="password" autoComplete="new-password" required={!original} className="campo mt-1" />
+            <span className="mt-1 block text-xs text-tinta-3">Mínimo 8 caracteres, con letras y números.{original ? " Déjela vacía para no cambiarla." : ""}</span>
+          </label>
+          <label>
+            <span className="rotulo">Confirmar contraseña</span>
+            <input name="confirmacion" type="password" autoComplete="new-password" className="campo mt-1" />
+          </label>
+        </section>
+      )}
 
       {esSuperadmin ? (
         <p className="text-sm text-tinta-3">El superadmin tiene todos los permisos; sus roles no se modifican.</p>

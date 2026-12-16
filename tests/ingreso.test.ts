@@ -180,6 +180,70 @@ describe("ingreso con MFA", () => {
   });
 });
 
+describe("confirmaciones en el perfil", () => {
+  const activar = async (c: Record<string, string>) => (await import("@/app/panel/perfil/acciones")).activarMfa(SECRETO, {}, formulario(c));
+  beforeEach(async () => { expect(await entrar("ana", CLAVE)).toBe("REDIRECT:/panel"); });
+
+  it("activar el MFA exige la contraseña", async () => {
+    expect((await activar({ codigo: codigoValido() })).error).toMatch(/contraseña no es correcta/);
+    expect((await activar({ codigo: codigoValido(), contrasena: CLAVE })).ok).toBe(true);
+    expect((await usuarioActual())?.usuario).toBe("ana");
+  });
+
+  it("con el MFA activo no se puede reemplazar por otro", async () => {
+    await activar({ codigo: codigoValido(), contrasena: CLAVE });
+    expect((await activar({ codigo: codigoValido(), contrasena: CLAVE })).error).toMatch(/ya está activa/);
+  });
+
+  it("no permite probar la contraseña sin límite", async () => {
+    for (let i = 0; i < 10; i++) await activar({ codigo: "000000", contrasena: "mala" });
+    expect((await activar({ codigo: codigoValido(), contrasena: CLAVE })).error).toMatch(LIMITE);
+  });
+});
+
+describe("la propia cuenta, con la sesión abierta", () => {
+  beforeEach(async () => {
+    m.roles = [{ usuario: "ana", roles: { administrador: 1 } }];
+    expect(await entrar("ana", CLAVE)).toBe("REDIRECT:/panel");
+  });
+  const acciones = () => import("@/app/panel/usuarios/acciones");
+  const datos = (c: Record<string, string>) => formulario({ nombre: "Ana", email: "ana@ejemplo.test", activo: "1", ...c });
+
+  it("un administrador no cambia su contraseña ni quita su MFA desde Usuarios", async () => {
+    const { guardarUsuario, resetearMfa } = await acciones();
+    fila().email = "ana@ejemplo.test";
+    expect((await guardarUsuario("ana", {}, datos({ contrasena: "Nueva12345", confirmacion: "Nueva12345" }))).error).toMatch(/Mi perfil/);
+    expect((await resetearMfa("ana", {}, new FormData())).error).toMatch(/Mi perfil/);
+    expect((await guardarUsuario("ana", {}, datos({ nombre: "Ana María" }))).ok).toBe(true);
+  });
+
+  it("cambiar su correo exige la contraseña actual", async () => {
+    const { guardarUsuario } = await acciones();
+    expect((await guardarUsuario("ana", {}, datos({ contrasena_actual: "mala" }))).error).toMatch(/contraseña actual/);
+    expect(fila().email).toBe("");
+    expect((await guardarUsuario("ana", {}, datos({ contrasena_actual: CLAVE }))).ok).toBe(true);
+    expect(fila().email).toBe("ana@ejemplo.test");
+  });
+
+  it("a otro usuario sí se le puede restablecer el MFA", async () => {
+    m.usuarios.push(usuario("eva"));
+    expect((await (await acciones()).resetearMfa("eva", {}, new FormData())).ok).toBe(true);
+  });
+
+  it("cambiar la contraseña no reinicia el límite para quitar el MFA", async () => {
+    const { cambiarContrasena, desactivarMfa } = await import("@/app/panel/perfil/acciones");
+    Object.assign(fila(), { mfa_enabled: 1, mfa_secret: SECRETO });
+    const { renovarSesion } = await import("@/lib/auth/usuario");
+    await renovarSesion("ana");
+    const claves = [CLAVE, "Nueva12345"];
+    for (let i = 0; i < 5; i++) {
+      expect((await desactivarMfa({}, formulario({ codigo: "abcdef" }))).error).toMatch(/Código incorrecto/);
+      expect((await cambiarContrasena({}, formulario({ anterior: claves[i % 2], nueva: claves[(i + 1) % 2], repetida: claves[(i + 1) % 2] }))).ok).toBe(true);
+    }
+    expect((await desactivarMfa({}, formulario({ codigo: codigoValido() }))).error).toMatch(LIMITE);
+  });
+});
+
 describe("sesiones abiertas", () => {
   beforeEach(async () => { expect(await entrar("ana", CLAVE)).toBe("REDIRECT:/panel"); });
 

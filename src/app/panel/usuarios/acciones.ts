@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirUsuario } from "@/lib/auth/usuario";
-import { db } from "@/lib/db";
-import { limpiarIntentos } from "@/lib/auth/intentos";
-import { generarHash, validarPolitica } from "@/lib/auth/credenciales";
+import { db, ok } from "@/lib/db";
+import { limpiarIntentos, MINUTOS_VENTANA, permitirConfirmacion } from "@/lib/auth/intentos";
+import { generarHash, validarPolitica, verificarContrasena } from "@/lib/auth/credenciales";
 import { guardarLog } from "@/lib/empresa";
 import { EMAIL_RE, texto, USUARIO_RE } from "@/lib/admin/comun";
 import type { EstadoAccion } from "@/components/BotonAccion";
@@ -35,6 +35,18 @@ export async function guardarUsuario(original: string | null, _prev: EstadoAccio
   }
   if (usuario === "superadmin" && actor.usuario !== "superadmin") return { error: "Solo el superadmin puede modificar su propia cuenta" };
 
+  // La propia cuenta: con la sesión no basta para cambiar la contraseña ni el correo (que sirve para recuperarla).
+  if (original && usuario === actor.usuario) {
+    if (contrasena) return { error: "Cambie su propia contraseña desde «Mi perfil»." };
+    if (email !== actor.email) {
+      if (!(await permitirConfirmacion(usuario))) return { error: `Demasiados intentos. Espere ${MINUTOS_VENTANA} minutos e intente de nuevo.` };
+      const fila = ok(await db().from("usuarios").select("password, salt").eq("usuario", usuario).maybeSingle()) as { password: string; salt: string } | null;
+      if (!fila || !(await verificarContrasena(String(form.get("contrasena_actual") ?? ""), fila.salt, fila.password))) {
+        return { error: "Para cambiar su correo, escriba su contraseña actual." };
+      }
+    }
+  }
+
   const credencial = contrasena ? await generarHash(contrasena) : null;
 
   const { error } = original
@@ -57,6 +69,7 @@ export async function guardarUsuario(original: string | null, _prev: EstadoAccio
 export async function resetearMfa(usuario: string, _prev: EstadoAccion, _form: FormData): Promise<EstadoAccion> {
   const actor = await exigirUsuario("admin");
   if (usuario === "superadmin" && actor.usuario !== "superadmin") return { error: "No tienes permiso para esta acción" };
+  if (usuario === actor.usuario) return { error: "Quite su propio MFA desde «Mi perfil», con un código vigente. Si perdió el teléfono, pídaselo a otro administrador." };
   const { error } = await db().from("usuarios").update({ mfa_enabled: false, mfa_secret: null, mfa_last_counter: null }).eq("usuario", usuario);
   if (error) return { error: error.message };
   await guardarLog(actor.usuario, "usuarios", "Restablecer MFA", usuario);
