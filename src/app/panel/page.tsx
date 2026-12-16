@@ -100,7 +100,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
       {denegado && <div className="mb-6"><Aviso tono="terracota">No tiene permiso para entrar a esa sección.</Aviso></div>}
       {selector}
 
-      <section aria-label="Indicadores" className="grid grid-cols-2 gap-x-8 gap-y-7 lg:grid-cols-4">
+      <section aria-label="Indicadores" className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-8 xl:grid-cols-4">
         <Cifra
           rotulo="Cartera vigente"
           valor={cop(r.cartera)}
@@ -132,7 +132,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
         </div>
       )}
 
-      <div className="mt-12 grid gap-12 xl:grid-cols-[1.35fr_1fr]">
+      <div className="mt-12 grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section aria-labelledby="t-recaudo">
           <h2 id="t-recaudo" className="cifra mb-1 text-xl">Recaudo de los últimos 12 meses</h2>
           <p className="mb-5 text-xs text-tinta-3">Valor pagado por los clientes, por mes de pago. Haga clic en un mes para ver su resumen.</p>
@@ -197,35 +197,37 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
           <p className="mb-5 text-xs text-tinta-3">
             Mora: más de 15 días (quincenal) o 31 días (mensual) desde el último pago registrado, o el plazo propio de la pagaduría si tiene uno (p. ej. ENSIS SECURITY, 60 días).
           </p>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Crédito</th>
-                <th>Cliente</th>
-                <th>Último pago</th>
-                <th className="num">Días</th>
-                <th className="num">Saldo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.mas_atrasados.map((c) => (
-                <tr key={c.credito}>
-                  <td>
-                    <Link className="enlace font-mono text-xs" href={`/panel/creditos/${c.credito}`}>
-                      #{c.credito}
-                    </Link>
-                  </td>
-                  <td>
-                    {c.cliente}
-                    <span className="block text-xs text-tinta-3">{c.pagaduria}</span>
-                  </td>
-                  <td>{fecha(c.ultimo_pago)}</td>
-                  <td className="num text-terracota">{c.dias}</td>
-                  <td className="num">{cop(c.saldo)}</td>
+          <div className="overflow-x-auto">
+            <table className="tabla">
+              <thead>
+                <tr>
+                  <th>Crédito</th>
+                  <th>Cliente</th>
+                  <th>Último pago</th>
+                  <th className="num">Días</th>
+                  <th className="num">Saldo</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {r.mas_atrasados.map((c) => (
+                  <tr key={c.credito}>
+                    <td>
+                      <Link className="enlace font-mono text-xs" href={`/panel/creditos/${c.credito}`}>
+                        #{c.credito}
+                      </Link>
+                    </td>
+                    <td>
+                      {c.cliente}
+                      <span className="block text-xs text-tinta-3">{c.pagaduria}</span>
+                    </td>
+                    <td>{fecha(c.ultimo_pago)}</td>
+                    <td className="num text-terracota">{c.dias}</td>
+                    <td className="num">{cop(c.saldo)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
     </>

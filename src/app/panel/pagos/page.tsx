@@ -185,7 +185,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
         <Vacio>No hay créditos vigentes con esos filtros.</Vacio>
       ) : (
         <div className="overflow-x-auto">
-          <div className="min-w-[52rem] text-sm">
+          <div className="lista-ancha min-w-[52rem] text-sm">
             <div className={`${GRILLA} border-b-[1.5px] border-tinta px-3 pb-2`}>
               <span className="rotulo">Crédito</span>
               <span className="rotulo">Cliente</span>

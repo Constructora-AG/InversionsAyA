@@ -28,7 +28,7 @@ export default function CargandoCredito() {
         ))}
       </div>
 
-      <div className="grid gap-10 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-10 xl:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-12">
           <div className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-3 lg:grid-cols-4">
             {Array.from({ length: 12 }, (_, i) => (

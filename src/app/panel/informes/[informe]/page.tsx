@@ -130,7 +130,7 @@ export default async function Informe({ params, searchParams }: { params: Promis
       )}
 
       {inf.cifras.length > 0 && (
-        <section className="mb-12 grid grid-cols-2 gap-x-8 gap-y-7 lg:grid-cols-4">
+        <section className="mb-12 grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-8 xl:grid-cols-4">
           {inf.cifras.map((c) => <Cifra key={c.rotulo} rotulo={c.rotulo} valor={c.valor} nota={c.nota} tono={c.tono} />)}
         </section>
       )}

@@ -27,7 +27,7 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
 
   return (
     <>
-      <section aria-label="Indicadores del mes" className="grid grid-cols-2 gap-x-8 gap-y-7 lg:grid-cols-4">
+      <section aria-label="Indicadores del mes" className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-8 xl:grid-cols-4">
         <Cifra rotulo="Recaudo del mes" tono="verde" valor={cop(r.recaudo)}
           nota={`${num(r.pagos)} pagos${r.abonos_n ? ` · ${num(r.abonos_n)} abonos extra` : ""}`} />
         <Cifra rotulo="Desembolsos del mes" valor={cop(r.desembolsos)} nota={`${num(r.creditos_nuevos)} créditos nuevos · ${num(r.solicitudes)} solicitudes recibidas`} />
@@ -40,7 +40,7 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
           nota={`${num(r.en_mora)} créditos · ${pctMora.toFixed(1)} % de la cartera`} />
       </section>
 
-      <div className="mt-12 grid gap-12 xl:grid-cols-[1fr_1.35fr]">
+      <div className="mt-12 grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         <section aria-labelledby="t-desglose">
           <h2 id="t-desglose" className="cifra mb-1 text-xl">Recaudo del mes</h2>
           <p className="mb-5 text-xs text-tinta-3">Cómo se repartió lo pagado por los clientes.</p>
@@ -59,7 +59,7 @@ export async function ResumenMes({ mes, enCurso }: { mes: string; enCurso: boole
           <h3 className="mt-8 mb-3 text-sm font-semibold">Por quincena</h3>
           <ol className="space-y-1.5">
             {([["Del 1 al 15", r.recaudo_q1], ["Del 16 al fin de mes", r.recaudo_q2]] as const).map(([rotulo, valor]) => (
-              <li key={rotulo} className="grid grid-cols-[9rem_1fr_8.5rem] items-center gap-3 text-sm">
+              <li key={rotulo} className="grid grid-cols-[6.5rem_1fr_8rem] items-center sm:grid-cols-[9rem_1fr_8.5rem] gap-3 text-sm">
                 <span className="text-tinta-3">{rotulo}</span>
                 <span className="h-4 bg-papel-2" aria-hidden>
                   <span className="block h-full bg-verde" style={{ width: `${(Number(valor) / maxQ) * 100}%` }} />

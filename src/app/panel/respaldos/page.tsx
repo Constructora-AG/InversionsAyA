@@ -31,32 +31,34 @@ export default async function Respaldos() {
 
       {lista.error && <div className="mb-6"><Aviso tono="terracota">No se pudo leer el almacenamiento: {lista.error.message}</Aviso></div>}
 
-      <div className="grid gap-10 xl:grid-cols-[1fr_20rem]">
-        <section>
+      <div className="grid grid-cols-1 gap-10 xl:grid-cols-[1fr_20rem]">
+        <section className="min-w-0">
           {archivos.length === 0 ? (
             <Vacio>Aún no hay respaldos.</Vacio>
           ) : (
-            <table className="tabla">
-              <thead><tr><th>Archivo</th><th>Creado</th><th className="num">Tamaño</th><th>Tipo</th><th /></tr></thead>
-              <tbody>
-                {archivos.map((a) => (
-                  <tr key={a.name}>
-                    <td className="font-mono text-xs">{a.name}</td>
-                    <td className="whitespace-nowrap text-sm">{fechaHoraBogota(a.created_at)}</td>
-                    <td className="num text-sm">{tamano(Number(a.metadata?.size ?? 0))}</td>
-                    <td><Sello tono={a.name.includes("_manual") ? "ocre" : "gris"}>{a.name.includes("_manual") ? "Manual" : "Automático"}</Sello></td>
-                    <td className="whitespace-nowrap">
-                      <div className="flex items-start gap-2">
-                        <a href={`/panel/respaldos/descargar?archivo=${encodeURIComponent(a.name)}`} className="boton-sec !py-1">Descargar</a>
-                        <div className="w-28">
-                          <BotonAccion accion={eliminarRespaldo.bind(null, a.name)} etiqueta="Eliminar" variante="peligro" confirmar={`¿Eliminar ${a.name}?`} />
+            <div className="overflow-x-auto">
+              <table className="tabla">
+                <thead><tr><th>Archivo</th><th>Creado</th><th className="num">Tamaño</th><th>Tipo</th><th /></tr></thead>
+                <tbody>
+                  {archivos.map((a) => (
+                    <tr key={a.name}>
+                      <td className="font-mono text-xs">{a.name}</td>
+                      <td className="whitespace-nowrap text-sm">{fechaHoraBogota(a.created_at)}</td>
+                      <td className="num text-sm">{tamano(Number(a.metadata?.size ?? 0))}</td>
+                      <td><Sello tono={a.name.includes("_manual") ? "ocre" : "gris"}>{a.name.includes("_manual") ? "Manual" : "Automático"}</Sello></td>
+                      <td className="whitespace-nowrap">
+                        <div className="flex items-start gap-2">
+                          <a href={`/panel/respaldos/descargar?archivo=${encodeURIComponent(a.name)}`} className="boton-sec !py-1">Descargar</a>
+                          <div className="w-28">
+                            <BotonAccion accion={eliminarRespaldo.bind(null, a.name)} etiqueta="Eliminar" variante="peligro" confirmar={`¿Eliminar ${a.name}?`} />
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 

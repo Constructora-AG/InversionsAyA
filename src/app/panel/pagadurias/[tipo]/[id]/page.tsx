@@ -56,7 +56,7 @@ export default async function EditarPagaduria({
 
       {creada && <div className="mb-8"><Aviso tono="verde">La pagaduría ha sido insertada exitosamente.</Aviso></div>}
 
-      <div className="grid gap-12 xl:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[1fr_20rem]">
         <FormularioPagaduria
           accion={modificarPagaduria}
           lineas={lineas}

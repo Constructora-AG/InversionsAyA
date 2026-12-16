@@ -96,7 +96,7 @@ export default async function DetalleSolicitud({ params, searchParams }: { param
 
       {creada && <div className="mb-8"><Aviso tono="verde">Solicitud guardada. Queda pendiente de aprobación.</Aviso></div>}
 
-      <div className="grid gap-10 xl:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-10 xl:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-12">
           <dl className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-3 lg:grid-cols-4">
             <Dato rotulo="Monto solicitado"><span className="cifra text-2xl">{cop(s.monto_solicitado)}</span></Dato>

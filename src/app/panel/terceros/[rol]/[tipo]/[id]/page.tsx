@@ -37,7 +37,7 @@ export default async function EditarTercero({ params }: { params: Promise<{ rol:
         Asociado a {usos.count ?? 0} solicitud(es).
       </Encabezado>
 
-      <div className="grid gap-12 xl:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[1fr_20rem]">
         <FormularioTercero
           accion={modificarTercero.bind(null, rol)}
           nuevo={false}

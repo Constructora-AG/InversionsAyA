@@ -54,7 +54,7 @@ export default async function EditarCliente({ params }: { params: Promise<{ tipo
         }
       />
 
-      <div className="grid gap-12 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[1fr_22rem]">
         <div>
           {puedeEditar ? (
             <FormularioCliente

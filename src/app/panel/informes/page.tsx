@@ -14,7 +14,7 @@ export default async function Informes() {
       <Encabezado rotulo="Cartera" titulo="Informes">
         Cada informe se puede descargar en PDF o Excel.
       </Encabezado>
-      <div className="grid gap-10 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
         {grupos.map((g) => (
           <section key={g}>
             <h2 className="rotulo mb-3">{g}</h2>

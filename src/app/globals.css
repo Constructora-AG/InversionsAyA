@@ -32,6 +32,15 @@
     font-feature-settings: "tnum" 1, "lnum" 1;
     -webkit-font-smoothing: antialiased;
   }
+  /* Con la barra superior fija, lo que recibe el foco o un ancla no debe quedar debajo. */
+  @media (width < 64rem) and (height > 30rem) {
+    html:has(.barra-movil) {
+      scroll-padding-top: 4.5rem;
+    }
+  }
+  html:has(.menu-movil[open]) {
+    overflow: hidden;
+  }
   ::selection {
     background: var(--color-verde-claro);
   }
@@ -58,6 +67,21 @@
     font-family: var(--font-display);
     font-variant-numeric: tabular-nums lining-nums;
     font-optical-sizing: auto;
+  }
+  /* Una tabla que no cabe se desplaza dentro de su contenedor: la sombra en el borde avisa que hay más columnas.
+     `relative` retiene los textos `sr-only` de la tabla; sin él ensanchan toda la página. */
+  .overflow-x-auto:has(> .tabla, > .lista-ancha) {
+    position: relative;
+  }
+  @media (width < 64rem) {
+    .overflow-x-auto:has(> .tabla, > .lista-ancha) {
+      background:
+        linear-gradient(to right, var(--color-papel) 40%, transparent) left / 2.5rem 100% local,
+        linear-gradient(to left, var(--color-papel) 40%, transparent) right / 2.5rem 100% local,
+        linear-gradient(to right, color-mix(in oklab, var(--color-tinta) 22%, transparent), transparent) left / 0.75rem 100% scroll,
+        linear-gradient(to left, color-mix(in oklab, var(--color-tinta) 22%, transparent), transparent) right / 0.75rem 100% scroll;
+      background-repeat: no-repeat;
+    }
   }
   .tabla {
     width: 100%;
@@ -98,6 +122,12 @@
     font-size: 0.9375rem;
     border-radius: 2px;
     transition: border-color 120ms;
+  }
+  /* iOS amplía la página al enfocar un campo con letra de menos de 16 px. */
+  @media (pointer: coarse) {
+    .campo {
+      font-size: 1rem;
+    }
   }
   .campo:focus {
     outline: none;

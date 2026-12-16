@@ -33,7 +33,7 @@ export default async function Configuracion() {
   return (
     <>
       <Encabezado rotulo="Administración" titulo="Configuración">Datos de la empresa y del correo saliente.</Encabezado>
-      <div className="grid gap-10 xl:grid-cols-[1fr_18rem]">
+      <div className="grid grid-cols-1 gap-10 xl:grid-cols-[1fr_18rem]">
         <FormularioConfiguracion d={d} />
         <aside className="border border-filete p-5 xl:self-start">
           <h2 className="cifra mb-2 text-lg">Probar correo</h2>

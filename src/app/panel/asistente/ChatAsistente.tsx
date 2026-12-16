@@ -142,7 +142,7 @@ export function ChatAsistente({ conversacionesIniciales, compacto = false }: { c
       </select>
     )
   ) : (
-    <ul className="max-h-[60vh] space-y-1 overflow-auto text-sm">
+    <ul className="max-h-40 space-y-1 overflow-auto text-sm lg:max-h-[60vh]">
       {convs.map((c) => (
         <li key={c.id} className={`flex items-start gap-2 border-l-2 px-2 py-1.5 ${c.id === id ? "border-verde bg-hoja" : "border-transparent hover:bg-hoja"}`}>
           <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void abrir(c.id)}>
@@ -259,7 +259,7 @@ export function ChatAsistente({ conversacionesIniciales, compacto = false }: { c
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[15rem_1fr]">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[15rem_1fr]">
       <aside className="space-y-3">
         <button type="button" className="boton w-full" onClick={nueva} disabled={pensando}>Nueva conversación</button>
         {listaConversaciones}

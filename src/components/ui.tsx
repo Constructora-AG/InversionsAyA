@@ -42,9 +42,9 @@ export function Sello({ tono, children }: { tono: Tono; children: React.ReactNod
 
 export function Dato({ rotulo, children, nota }: { rotulo: string; children: React.ReactNode; nota?: React.ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="rotulo">{rotulo}</dt>
-      <dd className="mt-1 text-[0.9375rem]">{children}</dd>
+      <dd className="mt-1 text-[0.9375rem] wrap-anywhere">{children}</dd>
       {nota && <dd className="mt-0.5 text-xs text-tinta-3">{nota}</dd>}
     </div>
   );
@@ -62,9 +62,9 @@ export function Cifra({
   tono?: "terracota" | "verde";
 }) {
   return (
-    <div className="border-t-[1.5px] border-tinta pt-3">
+    <div className="min-w-0 border-t-[1.5px] border-tinta pt-3">
       <p className="rotulo">{rotulo}</p>
-      <p className={`cifra mt-1.5 text-[clamp(1.5rem,2.4vw,2.1rem)] leading-none ${tono === "terracota" ? "text-terracota" : tono === "verde" ? "text-verde" : ""}`}>
+      <p className={`cifra mt-1.5 text-[clamp(1.2rem,6vw,1.5rem)] sm:text-[clamp(1.5rem,2.4vw,2.1rem)] leading-none ${tono === "terracota" ? "text-terracota" : tono === "verde" ? "text-verde" : ""}`}>
         {valor}
       </p>
       {nota && <p className="mt-1.5 text-xs text-tinta-3">{nota}</p>}

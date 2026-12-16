@@ -17,7 +17,7 @@ export default async function Perfil() {
         <Dato rotulo="Correo">{u.email}</Dato>
         <Dato rotulo="Tipo">{u.esSuperadmin ? "Superadmin" : u.esAdmin ? "Administrador" : "Usuario"}</Dato>
       </dl>
-      <div className="grid gap-12 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
         <section aria-labelledby="t-clave">
           <h2 id="t-clave" className="cifra mb-4 text-xl">Cambiar contraseña</h2>
           <FormularioContrasena />

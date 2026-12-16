@@ -33,7 +33,7 @@ export default async function EditarRol({ params, searchParams }: { params: Prom
         {usuarios.length ? `Asignado a: ${usuarios.join(", ")}` : "Sin usuarios asignados"}
       </Encabezado>
       {creado && <div className="mb-8"><Aviso tono="verde">Rol insertado correctamente.</Aviso></div>}
-      <div className="grid gap-10 xl:grid-cols-[1fr_18rem]">
+      <div className="grid grid-cols-1 gap-10 xl:grid-cols-[1fr_18rem]">
         <FormularioRol id={id} nombre={String(rol.nombre)} marcados={marcados} />
         {id !== 9 && usuarios.length === 0 && (
           <aside className="border border-filete p-5 xl:self-start">

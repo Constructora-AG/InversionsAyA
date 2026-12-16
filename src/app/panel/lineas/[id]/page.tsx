@@ -54,7 +54,7 @@ export default async function EditarLinea({ params, searchParams }: { params: Pr
       {avisoPublico && <div className="mb-8"><Aviso tono="ocre">{avisoPublico}</Aviso></div>}
       {creada && <div className="mb-8"><Aviso tono="verde">La línea de crédito ha sido insertada exitosamente. Habilítela en las pagadurías que corresponda.</Aviso></div>}
 
-      <div className="grid gap-12 xl:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[1fr_20rem]">
         <FormularioLinea
           accion={modificarLinea.bind(null, l.id)}
           usura={usura}

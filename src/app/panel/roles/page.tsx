@@ -34,30 +34,32 @@ export default async function Roles({ searchParams }: { searchParams: Promise<{ 
       {roles.length === 0 ? (
         <Vacio>No hay roles.</Vacio>
       ) : (
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Rol</th>
-              <th className="num">Permisos</th>
-              <th className="num">Usuarios</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {roles.map((r) => {
-              const id = Number(r.id);
-              const n = CLAVES_PERMISOS.filter((c) => c !== "administrador" && activa(r[c])).length;
-              return (
-                <tr key={id}>
-                  <td><Link className="enlace font-semibold" href={`/panel/roles/${id}`}>{String(r.nombre)}</Link></td>
-                  <td className="num">{n} de {CLAVES_PERMISOS.length - 1}</td>
-                  <td className="num">{uso.get(id) ?? 0}</td>
-                  <td>{activa(r.administrador) && <Sello tono="verde">Administrador</Sello>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Rol</th>
+                <th className="num">Permisos</th>
+                <th className="num">Usuarios</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {roles.map((r) => {
+                const id = Number(r.id);
+                const n = CLAVES_PERMISOS.filter((c) => c !== "administrador" && activa(r[c])).length;
+                return (
+                  <tr key={id}>
+                    <td><Link className="enlace font-semibold" href={`/panel/roles/${id}`}>{String(r.nombre)}</Link></td>
+                    <td className="num">{n} de {CLAVES_PERMISOS.length - 1}</td>
+                    <td className="num">{uso.get(id) ?? 0}</td>
+                    <td>{activa(r.administrador) && <Sello tono="verde">Administrador</Sello>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );

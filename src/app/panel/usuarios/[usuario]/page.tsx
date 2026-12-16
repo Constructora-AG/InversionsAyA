@@ -56,7 +56,7 @@ export default async function EditarUsuario({
 
       {creado && <div className="mb-8"><Aviso tono="verde">El usuario {u.usuario} ha sido insertado exitosamente.</Aviso></div>}
 
-      <div className="grid gap-10 xl:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-10 xl:grid-cols-[1fr_20rem]">
         {protegido ? (
           <Aviso>Solo el superadmin puede modificar esta cuenta.</Aviso>
         ) : (

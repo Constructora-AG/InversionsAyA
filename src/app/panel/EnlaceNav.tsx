@@ -9,7 +9,7 @@ export function EnlaceNav({ href, nombre, pronto }: { href: string; nombre: stri
 
   if (pronto) {
     return (
-      <span className="flex items-center justify-between px-3 py-1.5 text-sm text-papel/35" title="Módulo en migración">
+      <span className="flex items-center justify-between px-3 py-1.5 text-sm text-papel/35 max-lg:py-2.5" title="Módulo en migración">
         {nombre}
         <span className="text-[0.625rem] uppercase tracking-wider">pronto</span>
       </span>
@@ -20,7 +20,7 @@ export function EnlaceNav({ href, nombre, pronto }: { href: string; nombre: stri
     <Link
       href={href}
       aria-current={activo ? "page" : undefined}
-      className={`relative block px-3 py-1.5 text-sm transition-colors ${
+      className={`relative block px-3 py-1.5 text-sm transition-colors max-lg:py-2.5 ${
         activo ? "bg-papel/10 font-semibold text-papel" : "text-papel/75 hover:bg-papel/5 hover:text-papel"
       }`}
     >
