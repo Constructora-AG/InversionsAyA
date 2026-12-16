@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { db, ok } from "@/lib/db";
-import { leerSesion } from "./session";
+import { crearSesion, huellaCredencial, leerSesion, type Credencial } from "./session";
 import { PERMISOS, USUARIO_ADMINISTRADOR, USUARIO_SUPERADMIN, type Permiso } from "./permisos";
 
 export interface UsuarioActual {
@@ -16,6 +16,8 @@ export interface UsuarioActual {
   puede: (p: Permiso) => boolean;
 }
 
+const CAMPOS_CREDENCIAL = "password, mfa_enabled, mfa_secret";
+
 /**
  * Usuario de la sesión con sus permisos (unión de todos sus roles),
  * como RolesModelo::obtenerPermiso(). Se memoriza por petición.
@@ -24,10 +26,12 @@ export const usuarioActual = cache(async (): Promise<UsuarioActual | null> => {
   const sesion = await leerSesion();
   if (!sesion) return null;
 
-  const u = ok(
-    await db().from("usuarios").select("usuario, nombre, email, activo").eq("usuario", sesion.usuario).maybeSingle(),
+  const u = ok<(Credencial & { nombre: string; email: string; activo: number }) | null>(
+    await db().from("usuarios").select(`usuario, nombre, email, activo, ${CAMPOS_CREDENCIAL}`).eq("usuario", sesion.usuario).maybeSingle(),
   );
   if (!u || u.activo !== 1) return null;
+  // La contraseña o el MFA cambiaron después de abrir esta sesión.
+  if (huellaCredencial(u) !== sesion.huella) return null;
 
   const filas = ok(
     await db().from("usuarios_roles").select("roles(*)").eq("usuario", u.usuario),
@@ -61,4 +65,13 @@ export async function exigirUsuario(permiso?: Permiso | "admin" | "superadmin"):
   if (permiso === "admin" && !u.esAdmin) redirect("/panel?denegado=1");
   if (permiso && permiso !== "admin" && permiso !== "superadmin" && !u.puede(permiso)) redirect("/panel?denegado=1");
   return u;
+}
+
+/**
+ * Vuelve a abrir la sesión de quien acaba de cambiar su propia contraseña o su MFA: las demás
+ * sesiones de la cuenta quedan cerradas y la actual sigue.
+ */
+export async function renovarSesion(usuario: string) {
+  const c = ok<Credencial | null>(await db().from("usuarios").select(`usuario, ${CAMPOS_CREDENCIAL}`).eq("usuario", usuario).maybeSingle());
+  if (c) await crearSesion(c);
 }

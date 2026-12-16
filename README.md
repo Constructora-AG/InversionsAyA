@@ -69,7 +69,8 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
 
 ### Hecho
 
-- **Ingreso:** bcrypt+salt y MFA del sistema viejo.
+- **Ingreso:** bcrypt+salt y MFA del sistema viejo. Al cambiar la contraseña o el MFA se cierran las
+  demás sesiones.
 - **Cartera:** resumen, créditos, pagos, clientes y solicitudes; nueva solicitud, aprobación,
   rechazo y anulación, documentos recibidos, desembolso, registro y eliminación de pagos, recálculo
   de crédito y «Calcular saldo» a una fecha.

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import QRCode from "qrcode";
 import { Secret, TOTP } from "otpauth";
-import { exigirUsuario } from "@/lib/auth/usuario";
+import { exigirUsuario, renovarSesion } from "@/lib/auth/usuario";
 import { db, ok } from "@/lib/db";
 import { generarHash, validarPolitica, verificarContrasena, verificarTotp } from "@/lib/auth/credenciales";
 import { guardarLog } from "@/lib/empresa";
@@ -25,8 +25,9 @@ export async function cambiarContrasena(_prev: EstadoAccion, form: FormData): Pr
   const { hash, salt } = await generarHash(nueva);
   const { error } = await db().from("usuarios").update({ password: hash, salt }).eq("usuario", u.usuario);
   if (error) return { error: error.message };
+  await renovarSesion(u.usuario);
   await guardarLog(u.usuario, "usuarios", "Cambio de contraseña", `Cambio de contraseña del usuario: ${u.usuario}`);
-  return { ok: true, mensaje: "La contraseña fue cambiada exitosamente" };
+  return { ok: true, mensaje: "La contraseña fue cambiada exitosamente. Se cerraron las demás sesiones abiertas con su usuario." };
 }
 
 export interface ConfigMfa {
@@ -50,6 +51,7 @@ export async function activarMfa(secreto: string, _prev: EstadoAccion, form: For
   if (contador === null) return { error: "El código no es válido. Revise la hora del teléfono e intente de nuevo." };
   const { error } = await db().from("usuarios").update({ mfa_secret: secreto, mfa_enabled: true, mfa_last_counter: contador }).eq("usuario", u.usuario);
   if (error) return { error: error.message };
+  await renovarSesion(u.usuario);
   await guardarLog(u.usuario, "usuarios", "Activar MFA", u.usuario);
   revalidatePath("/panel/perfil");
   return { ok: true, mensaje: "Verificación en dos pasos activada." };
@@ -63,6 +65,7 @@ export async function desactivarMfa(_prev: EstadoAccion, form: FormData): Promis
   if (contador === null) return { error: "Código incorrecto o ya utilizado." };
   const { error } = await db().from("usuarios").update({ mfa_secret: null, mfa_enabled: false, mfa_last_counter: null }).eq("usuario", u.usuario);
   if (error) return { error: error.message };
+  await renovarSesion(u.usuario);
   await guardarLog(u.usuario, "usuarios", "Desactivar MFA", u.usuario);
   revalidatePath("/panel/perfil");
   return { ok: true, mensaje: "Verificación en dos pasos desactivada." };

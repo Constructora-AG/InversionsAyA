@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { db, ok } from "@/lib/db";
 import { verificarContrasena, verificarTotp } from "@/lib/auth/credenciales";
-import { cerrarSesion, crearPendienteMfa, crearSesion, leerPendienteMfa } from "@/lib/auth/session";
+import { cerrarSesion, crearPendienteMfa, crearSesion, huellaCredencial, leerPendienteMfa } from "@/lib/auth/session";
 
 export interface EstadoLogin {
   error?: string;
@@ -56,7 +56,7 @@ export async function iniciarSesion(_prev: EstadoLogin, form: FormData): Promise
   const u = ok(
     await db()
       .from("usuarios")
-      .select("usuario, password, salt, mfa_enabled")
+      .select("usuario, password, salt, mfa_enabled, mfa_secret")
       .eq("usuario", usuarioIn)
       .eq("activo", 1)
       .maybeSingle(),
@@ -71,12 +71,12 @@ export async function iniciarSesion(_prev: EstadoLogin, form: FormData): Promise
   // devuelve el intento de la contraseña: el paso del código reserva el suyo.
   if (Number(u.mfa_enabled) === 1) {
     await liberarIntento(u.usuario);
-    await crearPendienteMfa(u.usuario);
+    await crearPendienteMfa(u);
     return { paso: "mfa" };
   }
 
   await registrarIngreso(u.usuario);
-  await crearSesion(u.usuario);
+  await crearSesion(u);
   redirect("/panel");
 }
 
@@ -95,11 +95,12 @@ export async function verificarMfa(_prev: EstadoLogin, form: FormData): Promise<
   const u = ok(
     await db()
       .from("usuarios")
-      .select("usuario, mfa_secret, mfa_enabled, mfa_last_counter, activo")
+      .select("usuario, password, mfa_secret, mfa_enabled, mfa_last_counter, activo")
       .eq("usuario", pendiente.usuario)
       .maybeSingle(),
   );
-  if (!u || u.activo !== 1 || Number(u.mfa_enabled) !== 1 || !u.mfa_secret) {
+  // La huella confirma que la contraseña no cambió desde el primer paso.
+  if (!u || u.activo !== 1 || Number(u.mfa_enabled) !== 1 || !u.mfa_secret || huellaCredencial(u) !== pendiente.huella) {
     return { paso: "credenciales", error: ERROR_GENERICO };
   }
 
@@ -125,7 +126,7 @@ export async function verificarMfa(_prev: EstadoLogin, form: FormData): Promise<
   }
 
   await registrarIngreso(u.usuario);
-  await crearSesion(u.usuario);
+  await crearSesion(u);
   redirect("/panel");
 }
 

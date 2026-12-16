@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
@@ -43,6 +44,8 @@ const opcionesCookie = (maxAge: number) => ({
 
 export interface Sesion {
   usuario: string;
+  /** Huella de la credencial con la que se abrió (ver huellaCredencial). */
+  huella: string;
 }
 
 /**
@@ -52,21 +55,38 @@ export interface Sesion {
 type TipoToken = "sesion" | "mfa";
 
 /** Verifica la firma y exige el tipo de token esperado. */
-export async function leerToken(token: string | undefined, tipo: TipoToken): Promise<{ usuario: string } | null> {
-  const p = await verificarToken<{ usuario?: unknown; typ?: unknown }>(token);
+async function leerToken(token: string | undefined, tipo: TipoToken): Promise<{ usuario: string; huella: string } | null> {
+  const p = await verificarToken<{ usuario?: unknown; typ?: unknown; huella?: unknown }>(token);
   if (!p || p.typ !== tipo || typeof p.usuario !== "string" || !p.usuario) return null;
-  return { usuario: p.usuario };
+  return { usuario: p.usuario, huella: typeof p.huella === "string" ? p.huella : "" };
 }
 
-export async function crearSesion(usuario: string) {
+export interface Credencial {
+  usuario: string;
+  password: string;
+  mfa_enabled: boolean | number | null;
+  mfa_secret: string | null;
+}
+
+/**
+ * Resumen irreversible de la contraseña (su hash) y del MFA. Va en el token y se compara en cada petición:
+ * al cambiar cualquiera de los dos, por el camino que sea, las sesiones abiertas dejan de servir.
+ */
+export function huellaCredencial(c: Credencial): string {
+  const mfa = Number(c.mfa_enabled) === 1 ? (c.mfa_secret ?? "") : "";
+  return createHmac("sha256", clave()).update(JSON.stringify([c.usuario, c.password, mfa])).digest("base64url");
+}
+
+export async function crearSesion(c: Credencial) {
   const jar = await cookies();
-  jar.set(COOKIE_SESION, await firmar({ usuario, typ: "sesion" }, DURACION_SESION), opcionesCookie(DURACION_SESION));
+  jar.set(COOKIE_SESION, await firmar({ usuario: c.usuario, typ: "sesion", huella: huellaCredencial(c) }, DURACION_SESION), opcionesCookie(DURACION_SESION));
   jar.delete(COOKIE_MFA);
 }
 
 export async function leerSesion(): Promise<Sesion | null> {
   const jar = await cookies();
-  return leerToken(jar.get(COOKIE_SESION)?.value, "sesion");
+  const s = await leerToken(jar.get(COOKIE_SESION)?.value, "sesion");
+  return s?.huella ? s : null;
 }
 
 export async function cerrarSesion() {
@@ -76,12 +96,13 @@ export async function cerrarSesion() {
 }
 
 /** Paso intermedio: contraseña correcta, falta el código MFA. */
-export async function crearPendienteMfa(usuario: string) {
+export async function crearPendienteMfa(c: Credencial) {
   const jar = await cookies();
-  jar.set(COOKIE_MFA, await firmar({ usuario, typ: "mfa" }, DURACION_MFA), opcionesCookie(DURACION_MFA));
+  jar.set(COOKIE_MFA, await firmar({ usuario: c.usuario, typ: "mfa", huella: huellaCredencial(c) }, DURACION_MFA), opcionesCookie(DURACION_MFA));
 }
 
-export async function leerPendienteMfa(): Promise<{ usuario: string } | null> {
+export async function leerPendienteMfa(): Promise<Sesion | null> {
   const jar = await cookies();
-  return leerToken(jar.get(COOKIE_MFA)?.value, "mfa");
+  const p = await leerToken(jar.get(COOKIE_MFA)?.value, "mfa");
+  return p?.huella ? p : null;
 }
