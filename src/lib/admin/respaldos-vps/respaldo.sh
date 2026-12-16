@@ -14,7 +14,8 @@ H=(-H "Authorization: Bearer $KEY" -H "apikey: $KEY")
 F="respaldo_$(TZ=America/Bogota date +%F_%H%M%S)_${MODO}.dump"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
-docker exec supabase-db pg_dump -U postgres -d postgres -Fc -n public --no-owner --no-privileges > "$TMP/$F"
+# Con permisos (sin --no-privileges): si no, al restaurar las funciones quedan abiertas a la llave pública.
+docker exec supabase-db pg_dump -U postgres -d postgres -Fc -n public --no-owner > "$TMP/$F"
 [ -s "$TMP/$F" ] || { echo "El volcado quedó vacío" >&2; exit 1; }
 
 curl -sSf -X POST "$GW/storage/v1/object/$BUCKET/$F" "${H[@]}" -H "Content-Type: application/octet-stream" --data-binary @"$TMP/$F" >/dev/null
