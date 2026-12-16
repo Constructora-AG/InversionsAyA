@@ -1,3 +1,55 @@
+# AYA Inversiones · Directrices para agentes de IA
+
+Este archivo es la única fuente de directrices del proyecto. `CLAUDE.md` solo lo importa: los cambios se hacen aquí o en
+`.ia/instructions/`.
+
+Panel de créditos por libranza: Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Supabase/Postgres autoalojado y
+Vercel. Estructura, variables y pendientes en [README.md](README.md); reglas heredadas del sistema PHP en
+[docs/HALLAZGOS.md](docs/HALLAZGOS.md).
+
+## Reglas que siempre aplican
+
+1. **`.env` apunta a producción.** Escribir datos, aplicar migraciones o correr `ESCRITURAS=1` requiere autorización expresa.
+2. **El repositorio es público.** Nada de secretos, datos de clientes ni fallos de seguridad sin corregir en código, documentos
+   o commits.
+3. **Permisos en el servidor.** Toda acción, página y ruta del panel empieza por `exigirUsuario(permiso)`.
+4. **El dinero se calcula en un solo lugar:** `src/lib/finanzas/` y las funciones SQL. No repitas fórmulas en las pantallas. Si
+   algo parece un error, revisa `docs/HALLAZGOS.md`: puede ser una réplica deliberada. Las reglas de negocio no se cambian sin
+   preguntar.
+5. **Fechas en hora de Bogotá:** `hoyBogota()` en TypeScript y `_hoy_bogota()` en SQL. El servidor está en UTC.
+6. **Ningún error en silencio.** Usa `ok()` o revisa `error` en cada consulta.
+7. **Todo en español:** interfaz, nombres, comentarios, commits y respuestas.
+8. **Commits en `main`.** No crees ramas sin permiso.
+
+## Instrucciones por tema
+
+Antes de trabajar en un tema, **lee completo el archivo que corresponda**. Si una tarea toca varios, léelos todos. No hace falta
+cargar los demás.
+
+| Cuando vayas a… | Lee |
+|---|---|
+| Modificar cualquier código | [cambios-de-codigo](.ia/instructions/cambios-de-codigo.instructions.md) |
+| Crear o cambiar páginas, acciones, rutas o formularios | [nextjs-react](.ia/instructions/nextjs-react.instructions.md) |
+| Tocar sesión, permisos, entradas de usuario, API, portal, archivos o dependencias | [seguridad](.ia/instructions/seguridad.instructions.md) |
+| Escribir migraciones, funciones SQL o consultas | [base-de-datos](.ia/instructions/base-de-datos.instructions.md) |
+| Cambiar pantallas o estilos | [accesibilidad](.ia/instructions/accesibilidad.instructions.md) |
+| Trabajar con listas grandes, informes, PDF, Excel o el sitio público | [rendimiento](.ia/instructions/rendimiento.instructions.md) |
+| Corregir un error o cambiar una regla de negocio | [pruebas](.ia/instructions/pruebas.instructions.md) |
+| Tocar el Asistente IA | [asistente-ia](.ia/instructions/asistente-ia.instructions.md) |
+| Revisar cambios | [revision-de-codigo](.ia/instructions/revision-de-codigo.instructions.md) |
+
+Si hay contradicción, manda este orden: lo que pida la persona en la conversación, este archivo, las instrucciones por tema.
+
+## Comandos
+
+```bash
+pnpm dev                        # desarrollo
+pnpm typecheck                  # tipos
+pnpm lint --max-warnings 0      # ESLint, igual que el CI
+pnpm test                       # pruebas sin base de datos
+pnpm build                      # compilación de producción
+```
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
