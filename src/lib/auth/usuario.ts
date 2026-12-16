@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { db, ok } from "@/lib/db";
+import { estadoSistema } from "@/lib/bloqueo";
 import { crearSesion, huellaCredencial, leerSesion, type Credencial } from "./session";
 import { PERMISOS, USUARIO_ADMINISTRADOR, USUARIO_SUPERADMIN, type Permiso } from "./permisos";
 
@@ -12,6 +13,8 @@ export interface UsuarioActual {
   /** usuario "admin" o algún rol con la bandera administrador. */
   esAdmin: boolean;
   esSuperadmin: boolean;
+  /** El sistema está bloqueado y no es el superadmin: queda sin ningún permiso. */
+  suspendido: boolean;
   permisos: Set<Permiso>;
   puede: (p: Permiso) => boolean;
 }
@@ -21,14 +24,18 @@ const CAMPOS_CREDENCIAL = "password, mfa_enabled, mfa_secret";
 /**
  * Usuario de la sesión con sus permisos (unión de todos sus roles),
  * como RolesModelo::obtenerPermiso(). Se memoriza por petición.
+ * Con el sistema bloqueado devuelve al usuario SIN permisos: páginas, acciones y descargas lo
+ * rechazan igual, aunque no pasen por el layout.
  */
 export const usuarioActual = cache(async (): Promise<UsuarioActual | null> => {
   const sesion = await leerSesion();
   if (!sesion) return null;
 
-  const u = ok<(Credencial & { nombre: string; email: string; activo: number }) | null>(
-    await db().from("usuarios").select(`usuario, nombre, email, activo, ${CAMPOS_CREDENCIAL}`).eq("usuario", sesion.usuario).maybeSingle(),
-  );
+  const [fila, sistema] = await Promise.all([
+    db().from("usuarios").select(`usuario, nombre, email, activo, ${CAMPOS_CREDENCIAL}`).eq("usuario", sesion.usuario).maybeSingle(),
+    estadoSistema(),
+  ]);
+  const u = ok<(Credencial & { nombre: string; email: string; activo: number }) | null>(fila);
   if (!u || u.activo !== 1) return null;
   // La contraseña o el MFA cambiaron después de abrir esta sesión.
   if (huellaCredencial(u) !== sesion.huella) return null;
@@ -40,10 +47,11 @@ export const usuarioActual = cache(async (): Promise<UsuarioActual | null> => {
   const esSuperadmin = u.usuario === USUARIO_SUPERADMIN;
   const esAdminUsuario = u.usuario === USUARIO_ADMINISTRADOR || esSuperadmin;
   const roles = filas.map((f) => f.roles).filter((r): r is Record<string, number> => !!r);
-  const esAdmin = esAdminUsuario || roles.some((r) => Number(r.administrador) === 1);
+  const suspendido = sistema.bloqueado && !esSuperadmin;
+  const esAdmin = !suspendido && (esAdminUsuario || roles.some((r) => Number(r.administrador) === 1));
 
   const permisos = new Set<Permiso>(
-    esAdminUsuario ? PERMISOS : PERMISOS.filter((p) => roles.some((r) => Number(r[p]) === 1)),
+    suspendido ? [] : esAdminUsuario ? PERMISOS : PERMISOS.filter((p) => roles.some((r) => Number(r[p]) === 1)),
   );
 
   return {
@@ -52,6 +60,7 @@ export const usuarioActual = cache(async (): Promise<UsuarioActual | null> => {
     email: u.email,
     esAdmin,
     esSuperadmin,
+    suspendido,
     permisos,
     puede: (p) => permisos.has(p),
   };
@@ -61,6 +70,7 @@ export const usuarioActual = cache(async (): Promise<UsuarioActual | null> => {
 export async function exigirUsuario(permiso?: Permiso | "admin" | "superadmin"): Promise<UsuarioActual> {
   const u = await usuarioActual();
   if (!u) redirect("/login");
+  if (u.suspendido) redirect("/suspendido");
   if (permiso === "superadmin" && !u.esSuperadmin) redirect("/panel?denegado=1");
   if (permiso === "admin" && !u.esAdmin) redirect("/panel?denegado=1");
   if (permiso && permiso !== "admin" && permiso !== "superadmin" && !u.puede(permiso)) redirect("/panel?denegado=1");

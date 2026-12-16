@@ -1,4 +1,4 @@
-/** Ingreso y sesiones con una base en memoria: revocación de sesiones. */
+/** Ingreso y sesiones con una base en memoria: revocación de sesiones y bloqueo del sistema. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Fila = Record<string, unknown>;
@@ -70,7 +70,7 @@ vi.mock("@/lib/db", () => {
 });
 
 const { generarHash } = await import("@/lib/auth/credenciales");
-const { usuarioActual } = await import("@/lib/auth/usuario");
+const { exigirUsuario, usuarioActual } = await import("@/lib/auth/usuario");
 const { acceder } = await import("@/app/login/actions");
 const CLAVE = "Ficticia123";
 const credencial = await generarHash(CLAVE);
@@ -113,5 +113,23 @@ describe("sesiones abiertas", () => {
     expect((await usuarioActual())?.usuario).toBe("ana");
     m.tarro.set("aya_sesion", copiada);
     expect(await usuarioActual()).toBeNull();
+  });
+});
+
+describe("sistema bloqueado", () => {
+  it("una sesión abierta pierde todos los permisos y las acciones la rechazan", async () => {
+    await entrar("ana", CLAVE);
+    expect((await exigirUsuario("credito_ver")).usuario).toBe("ana");
+    m.bloqueado = true;
+    const u = await usuarioActual();
+    expect([u?.suspendido, u?.esAdmin, u?.puede("credito_ver")]).toEqual([true, false, false]);
+    await expect(exigirUsuario("credito_ver")).rejects.toThrow("REDIRECT:/suspendido");
+    await expect(exigirUsuario()).rejects.toThrow("REDIRECT:/suspendido");
+  });
+
+  it("el superadmin sigue entrando", async () => {
+    await entrar("superadmin", CLAVE);
+    m.bloqueado = true;
+    expect((await exigirUsuario("superadmin")).suspendido).toBe(false);
   });
 });

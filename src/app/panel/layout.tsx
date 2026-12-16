@@ -10,22 +10,6 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
   const u = await exigirUsuario();
   const sistema = await estadoSistema();
 
-  // Sistema bloqueado: solo el superadmin (proveedor) entra; es quien desbloquea.
-  if (sistema.bloqueado && !u.esSuperadmin) {
-    return (
-      <main className="grid min-h-dvh place-items-center bg-papel p-8">
-        <div className="max-w-lg border-t-[3px] border-terracota pt-6 text-center">
-          <p className="rotulo mb-3">Inversiones y Soluciones A&amp;A</p>
-          <h1 className="cifra text-3xl">{sistema.titulo_bloqueo}</h1>
-          {sistema.mensaje_bloqueo && <p className="mt-4 whitespace-pre-line text-tinta-2">{sistema.mensaje_bloqueo}</p>}
-          <form action={salir} className="mt-8">
-            <button className="boton-sec">Cerrar sesión</button>
-          </form>
-        </div>
-      </main>
-    );
-  }
-
   const tonoAviso = {
     info: "border-verde bg-verde-claro text-tinta",
     success: "border-verde bg-verde-claro text-tinta",

@@ -108,7 +108,8 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
 - **Maestros:** pagadurías, líneas de crédito y terceros.
 - **Administración:** usuarios, roles, tasa de usura, configuración (el correo saliente solo lo cambia
   el superadmin), bitácora, respaldos, API keys
-  y bloqueo del sistema.
+  y bloqueo del sistema (quita todos los permisos, también a las sesiones abiertas y a las descargas,
+  salvo al superadmin).
 - **Sitio público:** simulador y solicitud en línea (pide cédula y nombre, y no muestra datos del cliente). **API v2** y tareas programadas (`api/cron`).
 - **Interfaz:** esqueletos de carga, filtros sin recarga completa y páginas de error y 404 en español.
 - **CI** (`.github/workflows/ci.yml`): tipos, lint, pruebas sin base y compilación en cada push a
