@@ -38,9 +38,28 @@ const aNumero = (t: string) => {
   return Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/\.(?=\d{3}(\D|$))/g, ""));
 };
 
+/**
+ * El resultado vive aquí y los campos en un componente aparte: al registrar un pago los campos se
+ * montan de nuevo con los datos del siguiente (key), y el mensaje no se puede perder con ellos.
+ */
 export function FormularioPago(p: Props) {
   const accion = registrarPagoAccion.bind(null, p.credito);
   const [estado, enviar, enviando] = useActionState<EstadoPago, FormData>(accion, {});
+
+  return (
+    <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="border-[1.5px] border-tinta bg-hoja p-5">
+      <h2 className="cifra text-xl">Registrar pago</h2>
+      <p className="mt-1 text-xs text-tinta-3">
+        El interés se cobra por los días transcurridos desde el último pago, a la tasa efectiva anual del crédito.
+      </p>
+      {estado.ok && <p role="status" className="mt-4 text-sm text-verde">{estado.mensaje}</p>}
+      <CamposPago key={p.periodoAnterior} {...p} estado={estado} enviando={enviando} />
+    </form>
+  );
+}
+
+function CamposPago(p: Props & { estado: EstadoPago; enviando: boolean }) {
+  const { estado, enviando } = p;
   const [fecha, setFecha] = useState(p.hoy);
   // null = el usuario no ha escrito un valor: se propone el que corresponda a la fecha elegida.
   const [valorEscrito, setValorEscrito] = useState<string | null>(null);
@@ -93,12 +112,8 @@ export function FormularioPago(p: Props) {
   }, [extraordinario, vista, cuotasPendientes, p]);
 
   return (
-    <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="border-[1.5px] border-tinta bg-hoja p-5">
-      <h2 className="cifra text-xl">Registrar pago</h2>
-      <p className="mt-1 text-xs text-tinta-3">
-        El interés se cobra por los días transcurridos desde el último pago, a la tasa efectiva anual del crédito.
-      </p>
-
+    <>
+      <input type="hidden" name="periodo_anterior" value={p.periodoAnterior} />
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className="block">
           <span className="rotulo">Fecha del pago</span>
@@ -213,11 +228,16 @@ export function FormularioPago(p: Props) {
       </fieldset>}
 
       {estado.error && <p role="alert" className="mt-4 text-sm text-terracota">{estado.error}</p>}
-      {estado.ok && <p role="status" className="mt-4 text-sm text-verde">{estado.mensaje}</p>}
+      {estado.repetido && (
+        <label className="mt-3 flex items-start gap-2 text-sm">
+          <input type="checkbox" name="confirmar_repetido" value="1" className="mt-1 accent-terracota" />
+          Confirmo que es otro pago distinto, con la misma fecha y el mismo valor.
+        </label>
+      )}
 
       <button className="boton mt-5 w-full justify-center" disabled={enviando || !vista.ok}>
         {enviando ? "Registrando…" : "Registrar pago"}
       </button>
-    </form>
+    </>
   );
 }

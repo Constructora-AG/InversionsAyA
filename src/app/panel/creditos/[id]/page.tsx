@@ -311,7 +311,6 @@ export default async function DetalleCredito({ params }: { params: Promise<{ id:
             </div>
           ) : activo && ultimoPago && u.puede("pago_nuevo") ? (
             <FormularioPago
-              key={ultimoPago.id}
               credito={c.consecutivo}
               saldoAnterior={Number(ultimoPago.saldo)}
               periodoAnterior={ultimoPago.periodo}

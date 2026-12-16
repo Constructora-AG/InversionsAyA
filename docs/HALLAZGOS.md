@@ -48,6 +48,8 @@ Las diferencias tienen explicación y **no se recalcula el historial**: se migra
 - **Consecutivos** de solicitudes y créditos con secuencias de Postgres (antes `MAX()+1`, con riesgo de
   duplicados con dos usuarios a la vez).
 - **Aprobación, pagos y desembolso en una sola transacción** (antes varias consultas sueltas).
+- **Pagos repetidos**: no se registra dos veces el mismo crédito, fecha y valor sin confirmarlo (antes,
+  repetir el envío o el archivo de Excel creaba otra cuota).
 - **Valor sugerido del pago**: la cuota o, si es menor, el total para cancelar a la fecha, con intereses.
 - **Pago con fecha futura**: se rechaza (antes se permitía y cobraba interés anticipado).
 - **Mora en el tablero** se calcula al día; la bandera `clientes.moroso` solo se actualizaba al registrar pagos.

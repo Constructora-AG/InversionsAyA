@@ -97,6 +97,11 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
   plan, en bloque desde «Saldos residuales» o a mano en la ficha (cualquier saldo activo de $40.000
   o menos; permiso `credito_desembolso`), y se puede reabrir. Un crédito saldado no se recalcula ni
   se le eliminan pagos sin reabrirlo. Ver `src/lib/creditos/saldado.ts`.
+- **Pagos repetidos:** un pago con el mismo crédito, fecha y valor que otro ya registrado se omite al
+  importar (se puede volver a subir un archivo a medias, con la misma fecha) y en la ficha pide
+  confirmación. Si el archivo parece ya importado con otra fecha cercana, se pide confirmar antes.
+  El formulario se rechaza si el crédito ya tiene un pago más reciente que el que mostraba la pantalla. Ver
+  `src/lib/creditos/pagos-iguales.ts`.
 - **Excel:** importación de clientes y pagos; exportaciones de créditos, cartera, pagos y solicitudes.
 - **Informes:** 11 informes de cartera, mora, proyección y resultados.
 - **Maestros:** pagadurías, líneas de crédito y terceros.

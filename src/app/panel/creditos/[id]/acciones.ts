@@ -6,6 +6,7 @@ import { db, ok } from "@/lib/db";
 import { registrarPago, type CobroSeguro } from "@/lib/finanzas/motor";
 import { recalcularCredito, redondear2 } from "@/lib/finanzas/recalculo";
 import { proyectarTrasAbono } from "@/lib/finanzas/extraordinarias";
+import { pagoIgualRegistrado } from "@/lib/creditos/pagos-registrados";
 import { ESTADO_SALDADO, esResidual } from "@/lib/creditos/saldado";
 import { reabrirCredito, saldarCredito, saldarResiduales } from "@/lib/creditos/saldar";
 import { hoyBogota } from "@/lib/formato";
@@ -15,6 +16,8 @@ export interface EstadoPago {
   ok?: boolean;
   error?: string;
   mensaje?: string;
+  /** Ya hay un pago con la misma fecha y valor: el formulario pide confirmarlo. */
+  repetido?: boolean;
 }
 
 /** "1.234.567,89" o "1234567.89" → número (no exportado: no es una acción). */
@@ -150,6 +153,12 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
   ) as { periodo: number; saldo: number; fecha: string } | null;
   if (!ultimo) return { error: "El crédito no tiene registro de desembolso (pago 0)." };
 
+  // El formulario dice sobre qué pago se calculó. Si ya hay otro, es un reenvío o lo registró otra persona.
+  if (String(form.get("periodo_anterior") ?? "") !== String(ultimo.periodo)) {
+    revalidatePath(`/panel/creditos/${credito}`);
+    return { error: "Este crédito ya tiene un pago más reciente que el que mostraba la pantalla. No se registró nada: revise la lista de pagos antes de intentarlo de nuevo." };
+  }
+
   const r = registrarPago({
     saldoAnterior: Number(ultimo.saldo),
     periodoAnterior: ultimo.periodo,
@@ -161,6 +170,11 @@ export async function registrarPagoAccion(credito: number, _prev: EstadoPago, fo
     seguro: Number(c.solicitudes.seguro),
   });
   if (!r.ok) return { error: r.mensaje };
+
+  const repetido = await pagoIgualRegistrado(credito, fechaPago, valor);
+  if (repetido && form.get("confirmar_repetido") !== "1") {
+    return { repetido: true, error: "Este crédito ya tiene un pago con la misma fecha y el mismo valor. Si de verdad es otro pago, marque la casilla de confirmación y regístrelo." };
+  }
 
   // Abonos ya registrados: no cuentan como cuotas (número de cuota y aniversario del corretaje anual).
   const { count: abonosContados } = await db().from("pagos").select("id", { count: "exact", head: true }).eq("credito", credito).eq("extraordinario", true);
