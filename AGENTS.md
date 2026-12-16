@@ -1,7 +1,7 @@
 # AYA Inversiones · Directrices para agentes de IA
 
 Este archivo es la única fuente de directrices del proyecto. `CLAUDE.md` solo lo importa: los cambios se hacen aquí o en
-`.ia/instructions/`.
+`.claude/instructions/`.
 
 Panel de créditos por libranza: Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Supabase/Postgres autoalojado y
 Vercel. Estructura, variables y pendientes en [README.md](README.md); reglas heredadas del sistema PHP en
@@ -28,17 +28,27 @@ cargar los demás.
 
 | Cuando vayas a… | Lee |
 |---|---|
-| Modificar cualquier código | [cambios-de-codigo](.ia/instructions/cambios-de-codigo.instructions.md) |
-| Crear o cambiar páginas, acciones, rutas o formularios | [nextjs-react](.ia/instructions/nextjs-react.instructions.md) |
-| Tocar sesión, permisos, entradas de usuario, API, portal, archivos o dependencias | [seguridad](.ia/instructions/seguridad.instructions.md) |
-| Escribir migraciones, funciones SQL o consultas | [base-de-datos](.ia/instructions/base-de-datos.instructions.md) |
-| Cambiar pantallas o estilos | [accesibilidad](.ia/instructions/accesibilidad.instructions.md) |
-| Trabajar con listas grandes, informes, PDF, Excel o el sitio público | [rendimiento](.ia/instructions/rendimiento.instructions.md) |
-| Corregir un error o cambiar una regla de negocio | [pruebas](.ia/instructions/pruebas.instructions.md) |
-| Tocar el Asistente IA | [asistente-ia](.ia/instructions/asistente-ia.instructions.md) |
-| Revisar cambios | [revision-de-codigo](.ia/instructions/revision-de-codigo.instructions.md) |
+| Modificar cualquier código | [cambios-de-codigo](.claude/instructions/cambios-de-codigo.instructions.md) |
+| Crear o cambiar páginas, acciones, rutas o formularios | [nextjs-react](.claude/instructions/nextjs-react.instructions.md) |
+| Tocar sesión, permisos, entradas de usuario, API, portal, archivos o dependencias | [seguridad](.claude/instructions/seguridad.instructions.md) |
+| Escribir migraciones, funciones SQL o consultas | [base-de-datos](.claude/instructions/base-de-datos.instructions.md) |
+| Cambiar pantallas o estilos | [accesibilidad](.claude/instructions/accesibilidad.instructions.md) |
+| Trabajar con listas grandes, informes, PDF, Excel o el sitio público | [rendimiento](.claude/instructions/rendimiento.instructions.md) |
+| Corregir un error o cambiar una regla de negocio | [pruebas](.claude/instructions/pruebas.instructions.md) |
+| Tocar el Asistente IA | [asistente-ia](.claude/instructions/asistente-ia.instructions.md) |
+| Revisar cambios | [revision-de-codigo](.claude/instructions/revision-de-codigo.instructions.md) |
 
-Si hay contradicción, manda este orden: lo que pida la persona en la conversación, este archivo, las instrucciones por tema.
+## Habilidades
+
+Procedimientos paso a paso en `.claude/skills/`. Claude Code las carga solo; otros agentes deben abrir el archivo.
+
+| Cuando vayas a… | Usa |
+|---|---|
+| Corregir un error o comprobar que una prueba sirve | [red-green-proof](.claude/skills/red-green-proof/SKILL.md) |
+| Dar por terminada una pantalla, un formulario o un cambio de estilos | [design-qa](.claude/skills/design-qa/SKILL.md) |
+
+Si hay contradicción, manda este orden: lo que pida la persona en la conversación, este archivo, las instrucciones por tema, las
+habilidades.
 
 ## Comandos
 
