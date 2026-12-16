@@ -69,8 +69,9 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
 
 ### Hecho
 
-- **Ingreso:** bcrypt+salt y MFA del sistema viejo. Al cambiar la contraseña o el MFA se cierran las
-  demás sesiones.
+- **Ingreso:** bcrypt+salt y MFA del sistema viejo. Límites cada 15 minutos: 5 contraseñas por
+  usuario desde una conexión, 20 por cuenta en total y 5 códigos MFA (`src/lib/auth/intentos.ts`).
+  Al cambiar la contraseña o el MFA se cierran las demás sesiones.
 - **Cartera:** resumen, créditos, pagos, clientes y solicitudes; nueva solicitud, aprobación,
   rechazo y anulación, documentos recibidos, desembolso, registro y eliminación de pagos, recálculo
   de crédito y «Calcular saldo» a una fecha.

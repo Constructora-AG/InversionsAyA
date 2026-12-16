@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirUsuario } from "@/lib/auth/usuario";
 import { db } from "@/lib/db";
+import { limpiarIntentos } from "@/lib/auth/intentos";
 import { generarHash, validarPolitica } from "@/lib/auth/credenciales";
 import { guardarLog } from "@/lib/empresa";
 import { EMAIL_RE, texto, USUARIO_RE } from "@/lib/admin/comun";
@@ -65,8 +66,7 @@ export async function resetearMfa(usuario: string, _prev: EstadoAccion, _form: F
 
 export async function desbloquear(usuario: string, _prev: EstadoAccion, _form: FormData): Promise<EstadoAccion> {
   const actor = await exigirUsuario("admin");
-  const { error } = await db().from("usuarios").update({ intentos_fallidos: 0, bloqueado_hasta: null }).eq("usuario", usuario);
-  if (error) return { error: error.message };
+  await limpiarIntentos(usuario);
   await guardarLog(actor.usuario, "usuarios", "Desbloquear cuenta", usuario);
   revalidatePath(`/panel/usuarios/${encodeURIComponent(usuario)}`);
   revalidatePath("/panel/usuarios");

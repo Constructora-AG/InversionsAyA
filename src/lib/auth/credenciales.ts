@@ -12,6 +12,14 @@ export async function verificarContrasena(contrasena: string, salt: string, hash
   return bcrypt.compare(contrasena + salt, normalizado);
 }
 
+/** Hash de una contraseña aleatoria que nadie tiene. */
+const HASH_FICTICIO = "$2b$10$oFiiRSYkzGrBrCcBWIMsUudYn3U1Hd1d0ncVf1/4/Je6NipuKmTL.";
+
+/** Tarda lo mismo que verificar una contraseña real: el tiempo de respuesta no revela si el usuario existe. */
+export async function simularVerificacion(contrasena: string): Promise<void> {
+  await verificarContrasena(contrasena, "", HASH_FICTICIO);
+}
+
 /** Mismo esquema que el original, para que ambos sistemas acepten la contraseña. */
 export async function generarHash(contrasena: string): Promise<{ hash: string; salt: string }> {
   const alfabeto = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";

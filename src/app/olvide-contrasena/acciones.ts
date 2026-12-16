@@ -2,6 +2,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { headers } from "next/headers";
+import { limpiarIntentosClave } from "@/lib/auth/intentos";
 import { db } from "@/lib/db";
 import { enviarCorreo, esc } from "@/lib/correo";
 import { generarHash, validarPolitica } from "@/lib/auth/credenciales";
@@ -53,7 +54,8 @@ export async function restablecerContrasena(token: string, _prev: EstadoRecupera
   if (politica) return { error: politica };
 
   const { hash, salt } = await generarHash(nueva);
-  const { error } = await db().rpc("usar_token_recuperacion", { p_token_hash: await hashToken(token), p_hash: hash, p_salt: salt });
+  const { data: usuario, error } = await db().rpc("usar_token_recuperacion", { p_token_hash: await hashToken(token), p_hash: hash, p_salt: salt });
   if (error) return { error: error.message };
+  await limpiarIntentosClave(String(usuario));
   return { ok: true, mensaje: "La contraseña fue cambiada exitosamente. Ya puede ingresar." };
 }

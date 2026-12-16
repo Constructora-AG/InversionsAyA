@@ -24,11 +24,11 @@ export default async function EditarUsuario({
   if (usuario === "admin") notFound();
 
   const [uR, rolesR, urR] = await Promise.all([
-    db().from("usuarios").select("usuario, nombre, email, activo, mfa_enabled, bloqueado_hasta, intentos_fallidos").eq("usuario", usuario).maybeSingle(),
+    db().from("usuarios").select("usuario, nombre, email, activo, mfa_enabled, bloqueado_hasta").eq("usuario", usuario).maybeSingle(),
     db().from("roles").select("id, nombre, administrador").order("nombre"),
     db().from("usuarios_roles").select("rol").eq("usuario", usuario),
   ]);
-  const u = ok(uR) as { usuario: string; nombre: string; email: string; activo: number; mfa_enabled: boolean; bloqueado_hasta: string | null; intentos_fallidos: number } | null;
+  const u = ok(uR) as { usuario: string; nombre: string; email: string; activo: number; mfa_enabled: boolean; bloqueado_hasta: string | null } | null;
   if (!u) notFound();
   const roles = ok(rolesR) as { id: number; nombre: string; administrador: number }[];
   const rolesUsuario = (ok(urR) as { rol: number }[]).map((r) => r.rol);
@@ -76,11 +76,9 @@ export default async function EditarUsuario({
               <p className="text-xs text-tinta-3">
                 {bloqueado
                   ? `Bloqueado por intentos fallidos hasta ${fechaHoraBogota(u.bloqueado_hasta)}.`
-                  : `Intentos fallidos recientes: ${u.intentos_fallidos ?? 0}.`}
+                  : "Si el usuario ve «Demasiados intentos», quite aquí la espera. Si le pasa a toda la oficina, hay que esperar 15 minutos."}
               </p>
-              {(bloqueado || (u.intentos_fallidos ?? 0) > 0) && (
-                <BotonAccion accion={desbloquear.bind(null, u.usuario)} etiqueta="Desbloquear cuenta" variante="secundario" />
-              )}
+              <BotonAccion accion={desbloquear.bind(null, u.usuario)} etiqueta="Desbloquear cuenta" variante="secundario" />
               {u.mfa_enabled ? (
                 <BotonAccion
                   accion={resetearMfa.bind(null, u.usuario)}

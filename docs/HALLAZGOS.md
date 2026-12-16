@@ -51,6 +51,8 @@ Las diferencias tienen explicación y **no se recalcula el historial**: se migra
 - **Alcances de una API key**: una lista vacía no da acceso (antes equivalía a todos los recursos).
 - **Crear un tercero que ya existe**: se conservan su nombre y contacto, y solo se completan los vacíos
   (antes se sobrescribían, aunque fuera un cliente).
+- **Bloqueo por intentos**: se frena la conexión que falla, no la cuenta; la cuenta solo a los 20 intentos en 15 minutos.
+  Antes, cualquiera podía dejar a un usuario por fuera con 5 intentos.
 - **Pagos repetidos**: no se registra dos veces el mismo crédito, fecha y valor sin confirmarlo (antes,
   repetir el envío o el archivo de Excel creaba otra cuota).
 - **Valor sugerido del pago**: la cuota o, si es menor, el total para cancelar a la fecha, con intereses.
