@@ -47,6 +47,16 @@ Procedimientos paso a paso en `.claude/skills/`. Claude Code las carga solo; otr
 | Corregir un error o comprobar que una prueba sirve | [red-green-proof](.claude/skills/red-green-proof/SKILL.md) |
 | Dar por terminada una pantalla, un formulario o un cambio de estilos | [design-qa](.claude/skills/design-qa/SKILL.md) |
 
+## Revisores
+
+Agentes en `.claude/agents/` que leen el cambio con ojos nuevos y solo informan: no pueden modificar archivos ni ejecutar comandos.
+Úsalos antes del commit, y diles qué archivos cambiaron y qué se quería lograr. Verifica sus hallazgos antes de corregir.
+
+| Si el cambio toca… | Usa |
+|---|---|
+| Pagos, intereses, cuotas, mora, saldos, informes o el SQL que los calcula | [revisor-cartera](.claude/agents/revisor-cartera.md) |
+| Permisos, sesión, entradas de usuario, API, portal, asistente o migraciones | [revisor-seguridad](.claude/agents/revisor-seguridad.md) |
+
 Si hay contradicción, manda este orden: lo que pida la persona en la conversación, este archivo, las instrucciones por tema, las
 habilidades.
 
