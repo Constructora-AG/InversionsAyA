@@ -9,21 +9,25 @@ import { probarCorreo } from "./acciones";
 export const metadata: Metadata = { title: "Configuración" };
 
 export default async function Configuracion() {
-  await exigirUsuario("admin");
+  const u = await exigirUsuario("admin");
   const c = ok(
     await db()
       .from("configuracion")
       .select("nombre, nit, direccion, telefono, email, pagina_web, enviar_a, servidor_email, puerto_salida_email, ssl_email, usuario_email, password_email")
       .limit(1)
       .maybeSingle(),
-  ) as (Omit<DatosConfig, "tieneClave"> & { password_email: string }) | null;
+  ) as (Omit<DatosConfig, "smtp"> & Omit<NonNullable<DatosConfig["smtp"]>, "tieneClave" | "claveEnVariable"> & { password_email: string }) | null;
 
   // La contraseña SMTP nunca sale del servidor: solo se indica si existe.
   const d: DatosConfig = {
     nombre: c?.nombre ?? "", nit: c?.nit ?? "", direccion: c?.direccion ?? "", telefono: c?.telefono ?? "",
-    email: c?.email ?? "", pagina_web: c?.pagina_web ?? "", enviar_a: c?.enviar_a ?? "", servidor_email: c?.servidor_email ?? "",
-    puerto_salida_email: Number(c?.puerto_salida_email ?? 465), ssl_email: Number(c?.ssl_email ?? 1), usuario_email: c?.usuario_email ?? "",
-    tieneClave: !!c?.password_email,
+    email: c?.email ?? "", pagina_web: c?.pagina_web ?? "", enviar_a: c?.enviar_a ?? "",
+    smtp: u.esSuperadmin
+      ? {
+          servidor_email: c?.servidor_email ?? "", puerto_salida_email: Number(c?.puerto_salida_email ?? 465), ssl_email: Number(c?.ssl_email ?? 1),
+          usuario_email: c?.usuario_email ?? "", tieneClave: !!c?.password_email, claveEnVariable: !!process.env.SMTP_PASSWORD,
+        }
+      : null,
   };
 
   return (

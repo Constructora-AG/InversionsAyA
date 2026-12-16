@@ -47,10 +47,13 @@ export async function enviarCorreo({
 }) {
   const c = await configSmtp();
   const puerto = Number(c.puerto_salida_email) || 465;
+  const tlsDirecto = Number(c.ssl_email) === 1 || puerto === 465;
   const transporte = nodemailer.createTransport({
     host: c.servidor_email,
     port: puerto,
-    secure: Number(c.ssl_email) === 1 || puerto === 465,
+    secure: tlsDirecto,
+    // Sin TLS directo se exige STARTTLS: la contraseña y los enlaces nunca viajan sin cifrar.
+    requireTLS: !tlsDirecto,
     auth: { user: c.usuario_email, pass: c.password_email },
     // Verificación TLS activa (el original la desactivaba: verify_peer=false).
     tls: { rejectUnauthorized: true },

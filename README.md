@@ -26,7 +26,7 @@ Reescritura en Next.js del sistema PHP de **Inversiones y Soluciones A&A S.A.S.*
 | `SUPABASE_SERVICE_ROLE_KEY` | Llave de servidor. **Nunca** con prefijo `NEXT_PUBLIC_`. |
 | `SESSION_SECRET` | 32+ caracteres aleatorios para firmar la sesión. |
 | `CRON_SECRET` | Secreto de las tareas programadas (`/api/cron/*`). Sin él responden 401 y no se actualizan la mora ni la tasa de usura. |
-| `SMTP_PASSWORD` | Opcional. Contraseña del correo saliente; si existe, reemplaza la guardada en `configuracion`. |
+| `SMTP_PASSWORD` | Opcional. Contraseña del correo saliente; si existe, reemplaza la guardada en `configuracion`, y para cambiar el servidor de correo hay que escribir esa misma. |
 | `PORTAL_SOLICITUD_EN_LINEA` | Opcional. `0` desactiva la solicitud en línea del sitio público. |
 | `ANTHROPIC_API_KEY` | Clave de la API de Anthropic para el Asistente IA (Cartera → Asistente IA). Sin ella el asistente no se activa. |
 | `ASISTENTE_MODELO` | Opcional. Modelo de Claude del asistente; por defecto `claude-opus-5-5`. |
@@ -105,7 +105,8 @@ pnpm test:bd tests/validacion-bd.test.ts   # un solo archivo
 - **Excel:** importación de clientes y pagos; exportaciones de créditos, cartera, pagos y solicitudes.
 - **Informes:** 11 informes de cartera, mora, proyección y resultados.
 - **Maestros:** pagadurías, líneas de crédito y terceros.
-- **Administración:** usuarios, roles, tasa de usura, configuración, bitácora, respaldos, API keys
+- **Administración:** usuarios, roles, tasa de usura, configuración (el correo saliente solo lo cambia
+  el superadmin), bitácora, respaldos, API keys
   y bloqueo del sistema.
 - **Sitio público:** simulador y solicitud en línea. **API v2** y tareas programadas (`api/cron`).
 - **Interfaz:** esqueletos de carga, filtros sin recarga completa y páginas de error y 404 en español.
