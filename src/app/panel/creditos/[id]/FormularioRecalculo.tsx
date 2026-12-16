@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import { recalcularCredito } from "@/lib/finanzas/recalculo";
 import type { CobroSeguro } from "@/lib/finanzas/motor";
 import { COBRO_SEGURO, cop } from "@/lib/formato";
@@ -42,6 +43,8 @@ export function FormularioRecalculo({ credito, datos: d }: Props) {
     });
   }, [interes, seguro, cobro, cuotas, corretaje, fianza, d]);
 
+  const recalcular = (fd: FormData) => { setConfirmando(false); enviar(fd); };
+
   if (!abierto) {
     return (
       <button type="button" className="boton-sec w-full justify-center" onClick={() => setAbierto(true)}>
@@ -52,10 +55,8 @@ export function FormularioRecalculo({ credito, datos: d }: Props) {
 
   return (
     <form
-      action={(fd) => {
-        setConfirmando(false);
-        enviar(fd);
-      }}
+      action={recalcular}
+      onSubmit={enviarSinReiniciar(recalcular)}
       className="space-y-4 border-[1.5px] border-tinta bg-hoja p-5"
     >
       <div>

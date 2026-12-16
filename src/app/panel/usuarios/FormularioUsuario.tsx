@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { enviarSinReiniciar, useVaciarContrasenas } from "@/components/enviarSinReiniciar";
 import type { EstadoAccion } from "@/components/BotonAccion";
 import { guardarUsuario } from "./acciones";
 
@@ -14,9 +15,10 @@ interface Props {
 
 export function FormularioUsuario({ original, datos, roles, rolesUsuario, esSuperadmin }: Props) {
   const [estado, enviar, enviando] = useActionState<EstadoAccion, FormData>(guardarUsuario.bind(null, original), {});
+  const formulario = useVaciarContrasenas(estado);
 
   return (
-    <form action={enviar} className="max-w-3xl space-y-8" noValidate>
+    <form ref={formulario} action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="max-w-3xl space-y-8" noValidate>
       <section className="grid gap-5 sm:grid-cols-2">
         <label>
           <span className="rotulo">Usuario</span>

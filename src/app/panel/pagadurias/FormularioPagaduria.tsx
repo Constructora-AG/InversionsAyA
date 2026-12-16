@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import type { EstadoForm } from "@/lib/maestros/campos";
 import { PERIODICIDAD } from "@/lib/formato";
 import { DIAS_GRACIA_MORA } from "@/lib/creditos/mora";
@@ -46,7 +47,7 @@ export function FormularioPagaduria({
     });
 
   return (
-    <form action={enviar} className="max-w-3xl space-y-8" noValidate>
+    <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="max-w-3xl space-y-8" noValidate>
       <fieldset disabled={soloLectura} className="grid gap-4 sm:grid-cols-[12rem_1fr]">
         <legend className="cifra mb-4 text-xl">Identificación</legend>
         <label>

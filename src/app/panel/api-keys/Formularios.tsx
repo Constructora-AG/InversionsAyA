@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import type { EstadoAccion } from "@/components/BotonAccion";
 import { RECURSOS_API } from "@/lib/admin/recursos-api";
 import { crearApiKey, guardarScopes, type EstadoNuevaKey } from "./acciones";
@@ -79,7 +80,7 @@ export function FormularioNuevaKey() {
 export function EditorScopes({ id, scopes }: { id: number; scopes: string }) {
   const [estado, enviar, enviando] = useActionState<EstadoAccion, FormData>(guardarScopes.bind(null, id), {});
   return (
-    <form action={enviar} className="mt-3 space-y-3">
+    <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="mt-3 space-y-3">
       <SelectorScopes inicial={scopes} />
       {estado.error && <p role="alert" className="text-xs text-terracota">{estado.error}</p>}
       {estado.ok && <p role="status" className="text-xs text-verde">{estado.mensaje}</p>}

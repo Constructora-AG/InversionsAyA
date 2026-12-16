@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import type { EstadoAccion } from "@/components/BotonAccion";
 import { GRUPOS_PERMISOS } from "@/lib/admin/permisos-ui";
 import { guardarRol } from "./acciones";
@@ -9,7 +10,7 @@ export function FormularioRol({ id, nombre, marcados }: { id: number | null; nom
   const [estado, enviar, enviando] = useActionState<EstadoAccion, FormData>(guardarRol.bind(null, id), {});
 
   return (
-    <form action={enviar} className="max-w-4xl space-y-8" noValidate>
+    <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="max-w-4xl space-y-8" noValidate>
       <label className="block max-w-md">
         <span className="rotulo">Nombre del rol</span>
         <input name="nombre" defaultValue={nombre} required className="campo mt-1" />

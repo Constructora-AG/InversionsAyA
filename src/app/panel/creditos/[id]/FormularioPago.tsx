@@ -5,6 +5,7 @@ import { diasEntre, registrarPago, tasaParaDias, type CobroSeguro } from "@/lib/
 import { proyectarTrasAbono } from "@/lib/finanzas/extraordinarias";
 import { valorParaCancelar, valorSugerido } from "@/lib/finanzas/proyeccion";
 import { cop } from "@/lib/formato";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import { registrarPagoAccion, type EstadoPago } from "./acciones";
 
 interface Props {
@@ -92,7 +93,7 @@ export function FormularioPago(p: Props) {
   }, [extraordinario, vista, cuotasPendientes, p]);
 
   return (
-    <form action={enviar} className="border-[1.5px] border-tinta bg-hoja p-5">
+    <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="border-[1.5px] border-tinta bg-hoja p-5">
       <h2 className="cifra text-xl">Registrar pago</h2>
       <p className="mt-1 text-xs text-tinta-3">
         El interés se cobra por los días transcurridos desde el último pago, a la tasa efectiva anual del crédito.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { enviarSinReiniciar, useVaciarContrasenas } from "@/components/enviarSinReiniciar";
 import type { EstadoAccion } from "@/components/BotonAccion";
 import { guardarConfiguracion } from "./acciones";
 
@@ -21,8 +22,9 @@ function Campo({ nombre, rotulo, valor, tipo = "text", nota }: { nombre: string;
 
 export function FormularioConfiguracion({ d }: { d: DatosConfig }) {
   const [estado, enviar, enviando] = useActionState<EstadoAccion, FormData>(guardarConfiguracion, {});
+  const formulario = useVaciarContrasenas(estado);
   return (
-    <form action={enviar} className="max-w-3xl space-y-10" noValidate>
+    <form ref={formulario} action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="max-w-3xl space-y-10" noValidate>
       <section>
         <h2 className="cifra mb-4 text-xl">Empresa</h2>
         <p className="mb-4 text-xs text-tinta-3">Aparece en el encabezado de los PDF.</p>

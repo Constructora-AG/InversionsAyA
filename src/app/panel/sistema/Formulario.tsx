@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import type { EstadoAccion } from "@/components/BotonAccion";
 import type { EstadoSistema } from "@/lib/bloqueo";
 import { guardarSistema } from "./acciones";
@@ -11,13 +12,12 @@ export function FormularioSistema({ e }: { e: EstadoSistema }) {
   const [aviso, setAviso] = useState(e.aviso_activo);
   const [confirmar, setConfirmar] = useState(false);
   const cambiaBloqueo = bloqueado !== e.bloqueado;
+  const guardar = (fd: FormData) => { setConfirmar(false); enviar(fd); };
 
   return (
     <form
-      action={(fd) => {
-        setConfirmar(false);
-        enviar(fd);
-      }}
+      action={guardar}
+      onSubmit={enviarSinReiniciar(guardar)}
       className="max-w-2xl space-y-10"
       noValidate
     >

@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
 import { planConExtraordinariasPactadas, type CuotaExtraordinaria } from "@/lib/finanzas/extraordinarias";
 import { cop } from "@/lib/formato";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import type { EstadoAccion } from "@/components/BotonAccion";
 import { modificarSolicitud } from "./acciones";
 
@@ -67,10 +68,11 @@ export function FormularioEdicion({ consecutivo, estado, inicial, fijos, bancos,
       pactadas.extras,
     );
   }, [plan, pactadas, m, p, i, sg, fijos]);
+  const guardar = (fd: FormData) => { setConfirmar(null); enviar(fd); };
   const faltaCuenta = banco === "0" || !cuenta.trim();
 
   return (
-    <form action={(fd) => { setConfirmar(null); enviar(fd); }} className="space-y-4 border-[1.5px] border-tinta bg-hoja p-5">
+    <form action={guardar} onSubmit={enviarSinReiniciar(guardar)} className="space-y-4 border-[1.5px] border-tinta bg-hoja p-5">
       <div>
         <h2 className="cifra text-xl">Revisión y decisión</h2>
         <p className="mt-1 text-xs text-tinta-3">

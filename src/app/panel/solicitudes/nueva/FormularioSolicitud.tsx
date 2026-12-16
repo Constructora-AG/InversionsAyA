@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState, useTransition } from "react";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
 import { COBRO_SEGURO, cop, fecha, pct, PERIODICIDAD } from "@/lib/formato";
 import { buscarCliente, crearSolicitud, type ClienteEncontrado, type EstadoSolicitud } from "./acciones";
@@ -150,7 +151,7 @@ export function FormularioSolicitud({ bancos }: { bancos: { id: number; nombre: 
       </section>
 
       {cliente && !cliente.solicitudPendiente && cliente.lineas.length > 0 && (
-        <form action={enviar} className="space-y-10">
+        <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="space-y-10">
           <input type="hidden" name="tipo_cliente" value={cliente.tipo} />
           <input type="hidden" name="id_cliente" value={cliente.id} />
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { enviarSinReiniciar } from "@/components/enviarSinReiniciar";
 import type { EstadoForm } from "@/lib/maestros/campos";
 
 export interface ValoresTercero {
@@ -32,7 +33,7 @@ export function FormularioTercero({
   const [estado, enviar, enviando] = useActionState(accion, {});
 
   return (
-    <form action={enviar} className="max-w-2xl space-y-8" noValidate>
+    <form action={enviar} onSubmit={enviarSinReiniciar(enviar)} className="max-w-2xl space-y-8" noValidate>
       <fieldset disabled={soloLectura} className="grid gap-4 sm:grid-cols-[12rem_1fr]">
         <legend className="cifra mb-4 text-xl">Identificación</legend>
         <label>
