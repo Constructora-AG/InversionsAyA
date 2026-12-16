@@ -1,6 +1,7 @@
 /** Accesos que no deben darse por omisión: API keys, terceros que son clientes y portal público. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDS_RECURSOS, normalizarScopes } from "@/lib/admin/recursos-api";
+import { nombreCoincide } from "@/lib/portal/seguridad";
 
 const m = vi.hoisted(() => ({ permisos: [] as string[], cliente: null as null | { id: string; terceros: { nombre: string } }, guardado: [] as unknown[], limite: true }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -57,5 +58,25 @@ describe("terceros que también son clientes", () => {
   it("un tercero que no es cliente se modifica sin ese permiso", async () => {
     const { modificarTercero } = await import("@/app/panel/terceros/acciones");
     expect((await modificarTercero("corretaje", {}, datos())).ok).toBe(true);
+  });
+});
+
+describe("verificación del portal", () => {
+  const REGISTRADO = "PÉREZ DE LA HOZ ANA MARÍA";
+  it("acepta nombre y apellido en cualquier orden, sin importar tildes ni mayúsculas", () => {
+    expect(nombreCoincide("ana perez", REGISTRADO)).toBe(true);
+    expect(nombreCoincide("Ana María Pérez de la Hoz", REGISTRADO)).toBe(true);
+    expect(nombreCoincide("MUÑOZ LUIS", "muñoz gil luis")).toBe(true);
+  });
+  it("rechaza una sola palabra, repetidas, partículas o un apellido que no es", () => {
+    for (const n of ["", "Ana", "Ana Ana", "de la", "Ana de la", "Ana Gómez", "A P"]) expect(nombreCoincide(n, REGISTRADO)).toBe(false);
+  });
+
+  it("la respuesta no trae datos y es igual si la cédula no existe o si el nombre no coincide", async () => {
+    const { verificarCliente } = await import("@/lib/portal/acciones");
+    const sinCliente = await verificarCliente("NIT|1", "1234567", "Ana Gómez");
+    m.cliente = { id: "1234567", terceros: { nombre: REGISTRADO } };
+    expect(await verificarCliente("NIT|1", "1234567", "Ana Gómez")).toEqual(sinCliente);
+    expect(await verificarCliente("NIT|1", "1234567", "Ana Pérez")).toEqual({ ok: true });
   });
 });

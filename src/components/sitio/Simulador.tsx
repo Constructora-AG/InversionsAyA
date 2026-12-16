@@ -458,6 +458,7 @@ function Solicitud({
 }) {
   const id = useId();
   const [cedula, setCedula] = useState("");
+  const [nombre, setNombre] = useState("");
   const [verificado, setVerificado] = useState<{ cedula: string; nombre: string; pag: string } | null>(null);
   const [verificando, setVerificando] = useState(false);
   const [errorCedula, setErrorCedula] = useState<string | null>(null);
@@ -472,15 +473,18 @@ function Solicitud({
   const [error, setError] = useState<string | null>(null);
   const [mensajeFinal, setMensajeFinal] = useState("");
 
-  // Si cambia la empresa, la verificación anterior ya no vale.
-  const vigente = verificado && verificado.pag === clavePag && verificado.cedula === cedula.replace(/\D/g, "") ? verificado : null;
+  // Si cambia la empresa, la cédula o el nombre, la verificación anterior ya no vale.
+  const vigente = verificado && verificado.pag === clavePag && verificado.cedula === cedula && verificado.nombre === nombre.trim() ? verificado : null;
+  const listoParaVerificar = cedula.length >= 5 && nombre.trim().includes(" ");
 
   async function verificar() {
+    if (!listoParaVerificar || verificando) return;
     setErrorCedula(null);
     setVerificando(true);
     try {
-      const r = await verificarCliente(clavePag, cedula);
-      if (r.ok) setVerificado({ cedula: cedula.replace(/\D/g, ""), nombre: r.nombre, pag: clavePag });
+      const datos = { cedula, nombre: nombre.trim(), pag: clavePag };
+      const r = await verificarCliente(datos.pag, datos.cedula, datos.nombre);
+      if (r.ok) setVerificado(datos);
       else {
         setVerificado(null);
         setErrorCedula(r.mensaje);
@@ -539,6 +543,7 @@ function Solicitud({
         pagaduria: clavePag,
         linea: lineaId,
         cedula: vigente.cedula,
+        nombre: vigente.nombre,
         monto,
         plazo,
         carpeta: prep.carpeta,
@@ -586,8 +591,19 @@ function Solicitud({
           {/* Cédula */}
           <div>
             <h3 className="text-lg font-bold">1. Confirma que eres tú</h3>
-            <p className="mt-1 text-[0.95rem] text-[var(--humo)]">Usamos tu cédula para confirmar que trabajas en {empresa}.</p>
-            <div className="mt-4 flex gap-2">
+            <p className="mt-1 text-[0.95rem] text-[var(--humo)]">Usamos tu cédula y tu nombre para confirmar que trabajas en {empresa}.</p>
+            <label htmlFor={`${id}-nombre`} className="sr-only">Primer nombre y primer apellido</label>
+            <input
+              id={`${id}-nombre`}
+              className="s-campo mt-4 w-full"
+              autoComplete="name"
+              placeholder="Primer nombre y primer apellido"
+              maxLength={120}
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), verificar())}
+            />
+            <div className="mt-2 flex gap-2">
               <label htmlFor={`${id}-cc`} className="sr-only">Número de cédula</label>
               <input
                 id={`${id}-cc`}
@@ -599,12 +615,12 @@ function Solicitud({
                 onChange={(e) => setCedula(e.target.value.replace(/\D/g, "").slice(0, 12))}
                 onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), verificar())}
               />
-              <button type="button" className="s-boton-sec shrink-0" onClick={verificar} disabled={verificando || cedula.length < 5}>
+              <button type="button" className="s-boton-sec shrink-0" onClick={verificar} disabled={verificando || !listoParaVerificar}>
                 {verificando ? "Verificando…" : "Verificar"}
               </button>
             </div>
             <div aria-live="polite" className="mt-3">
-              {vigente && <p className="s-aviso" data-tono="ok">Hola, <b>{vigente.nombre}</b> — tus datos coinciden con {empresa}.</p>}
+              {vigente && <p className="s-aviso" data-tono="ok">Listo: tus datos coinciden con {empresa}.</p>}
               {errorCedula && <p className="s-aviso" data-tono="error">{errorCedula}</p>}
             </div>
           </div>

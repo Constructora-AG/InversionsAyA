@@ -6,20 +6,24 @@ import { enviarCorreo, esc, configSmtp } from "@/lib/correo";
 import { generarPlan, type CobroSeguro } from "@/lib/finanzas/motor";
 import { estadoSistema } from "@/lib/bloqueo";
 import { catalogoPortal } from "./datos";
-import { cedulaValida, dentroDelLimite, nombreParcial } from "./seguridad";
+import { cedulaValida, claveDe, dentroDelLimite, nombreCoincide, registrarIntento } from "./seguridad";
 
 const BUCKET = "solicitudes-portal";
 const MAX_ARCHIVOS = 5;
 const MAX_BYTES = 1.5 * 1024 * 1024;
 const CARPETA_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** El mismo para cualquier dato que no coincida: no dice si la cédula es de un cliente. */
 const MSJ_NO_ENCONTRADO =
-  "No encontramos esa cédula en la empresa seleccionada. Revisa el número y la empresa; si el problema sigue, escríbenos.";
+  "No pudimos confirmar tus datos. Revisa la cédula, la empresa, y tu primer nombre y primer apellido; si el problema sigue, escríbenos.";
 const MSJ_LIMITE = "Hiciste demasiados intentos seguidos. Espera unos minutos y vuelve a intentarlo.";
 
-async function clienteEnPagaduria(clave: string, cedula: string) {
+/** Cliente de la empresa con esa cédula Y ese nombre; null si algo no coincide. */
+async function clienteEnPagaduria(clave: string, cedula: string, nombre: string) {
   const [tipo, id] = clave.split("|");
   if (!tipo || !id || !cedulaValida(cedula)) return null;
+  // Además del límite por conexión: desde muchas conexiones tampoco se puede adivinar el nombre de una cédula.
+  if ((await registrarIntento(claveDe(cedula), "cedula", 15, 60 * 60)) === false) return null;
   const c = ok(
     await db()
       .from("clientes")
@@ -30,19 +34,20 @@ async function clienteEnPagaduria(clave: string, cedula: string) {
       .eq("id_pagaduria", id)
       .maybeSingle(),
   ) as { id: string; terceros: { nombre: string } | null } | null;
-  return c ? { id: c.id, nombre: c.terceros?.nombre ?? "" } : null;
+  return c && nombreCoincide(nombre, c.terceros?.nombre ?? "") ? { id: c.id, nombre: c.terceros?.nombre ?? "" } : null;
 }
 
-export type ResultadoVerificacion = { ok: true; nombre: string } | { ok: false; mensaje: string };
+export type ResultadoVerificacion = { ok: true } | { ok: false; mensaje: string };
 
-/** Paso "Verificar datos": confirma que la cédula pertenece a la empresa elegida. */
-export async function verificarCliente(clavePagaduria: string, cedula: string): Promise<ResultadoVerificacion> {
-  const c = cedula.replace(/\D/g, "");
+/** Paso "Verificar datos": confirma que la cédula y el nombre son de alguien de la empresa elegida. No devuelve datos. */
+export async function verificarCliente(clavePagaduria: string, cedula: string, nombre: string): Promise<ResultadoVerificacion> {
+  const c = String(cedula ?? "").replace(/\D/g, "");
+  const n = String(nombre ?? "").trim().slice(0, 120);
   if (!cedulaValida(c)) return { ok: false, mensaje: "Escribe tu número de cédula, solo dígitos." };
+  if (n.split(/\s+/).length < 2) return { ok: false, mensaje: "Escribe tu nombre y tu apellido." };
   if (!(await dentroDelLimite("verificar", 12, 15 * 60))) return { ok: false, mensaje: MSJ_LIMITE };
-  const cliente = await clienteEnPagaduria(clavePagaduria, c);
-  if (!cliente) return { ok: false, mensaje: MSJ_NO_ENCONTRADO };
-  return { ok: true, nombre: nombreParcial(cliente.nombre) };
+  const cliente = await clienteEnPagaduria(String(clavePagaduria ?? ""), c, n);
+  return cliente ? { ok: true } : { ok: false, mensaje: MSJ_NO_ENCONTRADO };
 }
 
 export type ResultadoSubida =
@@ -87,6 +92,8 @@ export interface DatosSolicitud {
   pagaduria: string;
   linea: number;
   cedula: string;
+  /** Nombre y apellido que escribió la persona. */
+  nombre: string;
   monto: number;
   plazo: number;
   carpeta: string;
@@ -124,7 +131,7 @@ export async function enviarSolicitud(d: DatosSolicitud): Promise<ResultadoSolic
   // gasta intentos) y antes de consultar la cédula (que no sirva para averiguar clientes).
   if (!(await dentroDelLimite("solicitar", 5, 60 * 60))) return { ok: false, mensaje: MSJ_LIMITE };
 
-  const cliente = await clienteEnPagaduria(pag.clave, cedula);
+  const cliente = await clienteEnPagaduria(pag.clave, cedula, String(d.nombre ?? "").slice(0, 120));
   if (!cliente) return { ok: false, mensaje: MSJ_NO_ENCONTRADO };
 
   // Archivos: deben venir de la carpeta preparada para esta solicitud.
